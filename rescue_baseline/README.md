@@ -1,5 +1,8 @@
 # rescue_baseline
 
+> [!WARNING]
+> 历史基线快照，仅用于复现/对照旧 C99 规则仿真器。`selftest.out` 记录的是一次“只救出 1 人、电量耗尽”的运行（详见 [`../docs/AUDIT.md`](../docs/AUDIT.md)），不是成功救援或新运行时能力的证明。
+
 基线快照目录：保存早期版本的一次完整自检运行输出，作为回归对比的"黄金样本"。
 
 Baseline snapshots: golden output from a full self-test run of the earlier build, kept for regression comparison.

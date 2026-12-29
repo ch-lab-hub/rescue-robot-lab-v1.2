@@ -1,0 +1,44 @@
+{
+  "name": "night_blackout",
+  "title": "夜间断网 · Night Blackout",
+  "description": "低能见度搜索：4 名被困人员、反复出现的上行链路中断。远程决策脑不可用时，本地策略必须无缝接管。",
+  "difficulty": "standard",
+  "width": 20,
+  "height": 20,
+  "agent_start": [0, 0],
+  "base": [0, 0],
+  "goal": "Rescue all four reported survivors and return to base despite intermittent uplink loss.",
+  "obstacles": [
+    [5, 3], [5, 4], [5, 5], [5, 6], [5, 7], [5, 9], [5, 10], [5, 11], [5, 12],
+    [1, 14], [2, 14], [3, 14], [4, 14], [5, 14], [6, 14], [7, 14], [8, 14], [9, 14], [11, 14], [12, 14], [13, 14], [14, 14], [15, 14],
+    [14, 0], [14, 1], [14, 2], [14, 3], [14, 5], [14, 6], [14, 7], [14, 8], [14, 9], [14, 10]
+  ],
+  "victims": [
+    {"id": "V1", "x": 3, "y": 6, "triage": 1, "note": "Stable"},
+    {"id": "V2", "x": 9, "y": 11, "triage": 5, "note": "Critical, radio beacon"},
+    {"id": "V3", "x": 16, "y": 13, "triage": 3, "note": "Partially mobile"},
+    {"id": "V4", "x": 12, "y": 17, "triage": 4, "note": "Trapped under debris"}
+  ],
+  "hazards": [
+    {"kind": "fire", "x": 10, "y": 8, "radius": 2, "intensity": 64, "decay_per_tick": 2, "growth_period": 0, "max_radius": 0},
+    {"kind": "aftershock", "x": 4, "y": 16, "radius": 2, "intensity": 55, "decay_per_tick": 5, "growth_period": 0, "max_radius": 0},
+    {"kind": "collapse", "x": 16, "y": 8, "radius": 2, "intensity": 60, "decay_per_tick": 6, "growth_period": 0, "max_radius": 0}
+  ],
+  "events": [
+    {"at_tick": 12, "kind": "comms_outage", "params": {"duration": 26}},
+    {"at_tick": 42, "kind": "hazard", "params": {"kind": "aftershock", "center": [10, 16], "radius": 3, "intensity": 62, "decay_per_tick": 7}},
+    {"at_tick": 58, "kind": "comms_outage", "params": {"duration": 22}},
+    {"at_tick": 86, "kind": "hazard", "params": {"kind": "fire", "center": [2, 3], "radius": 2, "intensity": 52, "decay_per_tick": 3}}
+  ],
+  "battery": 100,
+  "rescue_kits": 2,
+  "max_steps": 600,
+  "sensor_radius": 3,
+  "low_battery_threshold": 24,
+  "risk_limit": 40,
+  "evacuation_risk": 70,
+  "return_reserve": 3,
+  "rescue_battery_cost": 3,
+  "charge_ticks": 5,
+  "seed": 31
+}

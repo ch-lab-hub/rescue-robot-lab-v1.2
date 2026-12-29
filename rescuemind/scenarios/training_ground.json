@@ -1,0 +1,33 @@
+{
+  "name": "training_ground",
+  "title": "训练场 · Training Ground",
+  "description": "双房间训练布局，3 名被困人员、有限的救援包，必须返航补给一次才能完成全部救援。",
+  "difficulty": "training",
+  "width": 12,
+  "height": 12,
+  "agent_start": [0, 0],
+  "base": [0, 0],
+  "goal": "Rescue the three reported survivors and return to base.",
+  "obstacles": [
+    [5, 0], [5, 1], [5, 2], [5, 3], [5, 5], [5, 6], [5, 7], [5, 8],
+    [2, 9], [3, 9], [4, 9], [5, 9], [6, 9], [8, 9], [9, 9], [10, 9]
+  ],
+  "victims": [
+    {"id": "V1", "x": 3, "y": 2, "triage": 3, "note": "Ambulatory, minor injuries"},
+    {"id": "V2", "x": 8, "y": 2, "triage": 2, "note": "Sheltered in office"},
+    {"id": "V3", "x": 9, "y": 10, "triage": 5, "note": "Critical, audible signal"}
+  ],
+  "hazards": [],
+  "events": [],
+  "battery": 72,
+  "rescue_kits": 2,
+  "max_steps": 320,
+  "sensor_radius": 3,
+  "low_battery_threshold": 18,
+  "risk_limit": 40,
+  "evacuation_risk": 70,
+  "return_reserve": 3,
+  "rescue_battery_cost": 3,
+  "charge_ticks": 5,
+  "seed": 0
+}

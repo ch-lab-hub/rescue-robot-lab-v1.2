@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="description" content="RescueMind Mission Control — 可观测、受安全约束的救援机器人 AI 智能体仿真控制台">
+  <title>RescueMind · Mission Control</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到主内容</a>
+  <div class="ambient ambient-one" aria-hidden="true"></div>
+  <div class="ambient ambient-two" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="RescueMind Mission Control 首页">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 48 48" role="img" focusable="false">
+          <path class="mark-frame" d="M24 3 42 13v22L24 45 6 35V13Z"/>
+          <path class="mark-signal" d="M15 27c4.5-8 13.5-8 18 0"/>
+          <path class="mark-signal" d="M19 30c3-4 7-4 10 0"/>
+          <circle class="mark-core" cx="24" cy="34" r="2.6"/>
+        </svg>
+      </span>
+      <span class="brand-text">
+        <span class="brand-name">RESCUE<span>MIND</span></span>
+        <span class="brand-sub">AUTONOMOUS RESCUE AGENT / MISSION CONTROL</span>
+      </span>
+    </a>
+    <div class="topbar-meta">
+      <span class="sim-badge"><span class="sim-dot" aria-hidden="true"></span>SIMULATION</span>
+      <time id="clock" class="clock" aria-label="当前时间">--:--:--</time>
+      <span id="connection" class="connection is-waiting">
+        <span class="connection-dot" aria-hidden="true"></span>
+        <span id="connection-text">正在连接</span>
+      </span>
+    </div>
+  </header>
+
+  <main id="main" class="workspace">
+    <section class="mission-bar panel" aria-labelledby="mission-title">
+      <div class="mission-copy">
+        <p class="eyebrow"><span class="eyebrow-line" aria-hidden="true"></span>MISSION BRIEF</p>
+        <h1 id="mission-title">等待任务</h1>
+        <p id="mission-description" class="mission-description">选择想测试的灾情场景，启动一次真正由智能体自主决策的救援任务。</p>
+      </div>
+      <form id="mission-form" class="mission-controls">
+        <label class="field">
+          <span class="field-label">场景 / Scenario</span>
+          <select id="scenario-select" aria-label="选择任务场景"></select>
+        </label>
+        <label class="field">
+          <span class="field-label">决策脑 / Brain</span>
+          <select id="brain-select" aria-label="选择决策脑"></select>
+        </label>
+        <div class="control-buttons">
+          <button id="start-btn" class="btn btn-primary" type="submit">
+            <span class="btn-glyph" aria-hidden="true">▶</span>启动任务
+          </button>
+          <button id="pause-btn" class="btn" type="button" disabled>暂停</button>
+          <button id="resume-btn" class="btn" type="button" disabled>继续</button>
+          <button id="estop-btn" class="btn btn-danger" type="button" disabled>急停</button>
+        </div>
+      </form>
+      <p id="action-hint" class="action-hint" role="status" aria-live="polite">正在读取任务配置…</p>
+    </section>
+
+    <section class="metrics-grid" aria-label="任务关键指标">
+      <article class="metric-card panel">
+        <p class="metric-label">任务状态</p>
+        <p id="metric-status" class="metric-value metric-status">待机</p>
+        <p id="metric-status-sub" class="metric-note">尚无运行中的任务</p>
+      </article>
+      <article class="metric-card panel">
+        <p class="metric-label">被困人员救援</p>
+        <p class="metric-value"><span id="metric-rescued">0</span><span class="metric-slash">/</span><span id="metric-expected">0</span></p>
+        <p id="metric-rescue-note" class="metric-note">等待任务开始</p>
+      </article>
+      <article class="metric-card panel">
+        <p class="metric-label">电池电量</p>
+        <p class="metric-value"><span id="metric-battery">—</span><span class="metric-unit">%</span></p>
+        <div class="mini-meter" aria-hidden="true"><span id="battery-meter" class="mini-meter-fill"></span></div>
+      </article>
+      <article class="metric-card panel">
+        <p class="metric-label">模拟时钟</p>
+        <p class="metric-value"><span id="metric-tick">0</span><span class="metric-unit metric-unit-soft"> tick</span></p>
+        <p id="metric-tick-note" class="metric-note">预算 0 tick</p>
+      </article>
+      <article class="metric-card panel">
+        <p class="metric-label">实际耗时</p>
+        <p id="metric-elapsed" class="metric-value">0.0<span class="metric-unit">s</span></p>
+        <p id="metric-decisions-note" class="metric-note">决策 0 次</p>
+      </article>
+      <article class="metric-card panel">
+        <p class="metric-label">决策脑</p>
+        <p id="metric-brain" class="metric-value metric-brain">—</p>
+        <p id="metric-brain-note" class="metric-note">等待配置</p>
+      </article>
+    </section>
+
+    <div class="main-grid">
+      <section class="panel map-panel" aria-labelledby="map-heading">
+        <header class="panel-header">
+          <div>
+            <p class="eyebrow">SITUATIONAL AWARENESS</p>
+            <h2 id="map-heading">地图态势</h2>
+          </div>
+          <div class="map-status-chips">
+            <span class="chip"><span class="chip-dot chip-dot-comms" id="comms-dot" aria-hidden="true"></span><span id="comms-text">上行链路未知</span></span>
+            <span class="chip"><span class="chip-dot chip-dot-safety" aria-hidden="true"></span>安全监督器在线</span>
+          </div>
+        </header>
+        <div class="map-stage">
+          <div class="map-frame">
+            <canvas id="map-canvas" width="720" height="720" role="img" aria-label="救援任务地图；尚未开始任务"></canvas>
+            <div id="map-empty" class="map-empty">
+              <span class="map-empty-glyph" aria-hidden="true">◎</span>
+              <strong>等待任务下达</strong>
+              <span>地图只显示智能体实际观测到的信息。未知区域以战争迷雾呈现。</span>
+            </div>
+          </div>
+          <div class="map-side-legend" aria-label="地图图例">
+            <div class="legend-group">
+              <p class="legend-title">地形</p>
+              <span><i class="swatch swatch-unknown"></i>未知</span>
+              <span><i class="swatch swatch-floor"></i>已探明地面</span>
+              <span><i class="swatch swatch-wall"></i>障碍</span>
+              <span><i class="swatch swatch-base"></i>基地</span>
+            </div>
+            <div class="legend-group">
+              <p class="legend-title">态势</p>
+              <span><i class="swatch swatch-risk"></i>观测风险区</span>
+              <span><i class="swatch swatch-survivor"></i>已发现伤员</span>
+              <span><i class="swatch swatch-rescued"></i>已获救</span>
+              <span><i class="swatch swatch-frontier"></i>探索前沿</span>
+            </div>
+            <div class="legend-group">
+              <p class="legend-title">轨迹</p>
+              <span><i class="swatch swatch-route"></i>当前路径</span>
+              <span><i class="swatch swatch-robot"></i>机器人</span>
+            </div>
+          </div>
+        </div>
+        <footer class="map-footer">
+          <div class="explored">
+            <span class="explored-label">已探明 <strong id="explored-value">0%</strong></span>
+            <div class="explored-track" aria-hidden="true"><span id="explored-fill" class="explored-fill"></span></div>
+          </div>
+          <p id="cell-info" class="cell-info">将鼠标移到地图格子上查看观测信息</p>
+        </footer>
+      </section>
+
+      <aside class="side-column">
+        <section class="panel intent-panel" aria-labelledby="intent-heading">
+          <header class="panel-header">
+            <div>
+              <p class="eyebrow">AGENT INTENT</p>
+              <h2 id="intent-heading">当前计划</h2>
+            </div>
+            <span id="brain-pill" class="mode-pill">待机</span>
+          </header>
+          <p id="thought" class="thought">智能体尚未开始思考。</p>
+          <ol id="plan-list" class="plan-list" aria-label="智能体当前计划"></ol>
+          <p id="fallback-note" class="fallback-note" hidden></p>
+        </section>
+
+        <section class="panel telemetry-panel" aria-labelledby="telemetry-heading">
+          <header class="panel-header">
+            <div>
+              <p class="eyebrow">TELEMETRY</p>
+              <h2 id="telemetry-heading">遥测与资源</h2>
+            </div>
+          </header>
+          <dl class="telemetry-grid">
+            <div><dt>位置</dt><dd id="telemetry-position" class="mono">—</dd></div>
+            <div><dt>当前格风险</dt><dd id="telemetry-risk" class="mono">—</dd></div>
+            <div><dt>救援包</dt><dd id="telemetry-kits" class="kit-pips">—</dd></div>
+            <div><dt>探索进度</dt><dd id="telemetry-explored" class="mono">—</dd></div>
+            <div><dt>决策预算</dt><dd id="telemetry-decisions" class="mono">—</dd></div>
+            <div><dt>Token</dt><dd id="telemetry-tokens" class="mono">—</dd></div>
+            <div><dt>安全否决</dt><dd id="telemetry-denials" class="mono">0</dd></div>
+            <div><dt>降级次数</dt><dd id="telemetry-fallbacks" class="mono">0</dd></div>
+          </dl>
+        </section>
+      </aside>
+    </div>
+
+    <div class="lower-grid">
+      <section class="panel event-panel" aria-labelledby="events-heading">
+        <header class="panel-header">
+          <div>
+            <p class="eyebrow">MISSION TIMELINE</p>
+            <h2 id="events-heading">事件流</h2>
+          </div>
+          <span id="event-count" class="count-pill">0 条</span>
+        </header>
+        <ol id="event-feed" class="event-feed" aria-live="polite"></ol>
+        <p id="event-empty" class="empty-copy">任务启动后，感知、决策、工具执行与安全裁决会实时出现在这里。</p>
+      </section>
+
+      <div class="side-column lower-side">
+        <section class="panel reflection-panel" aria-labelledby="reflection-heading">
+          <header class="panel-header">
+            <div>
+              <p class="eyebrow">AFTER-ACTION REVIEW</p>
+              <h2 id="reflection-heading">复盘与记忆</h2>
+            </div>
+          </header>
+          <p id="reflection-text" class="reflection-text">任务结束后，智能体会根据真实指标生成一段可检索的复盘经验并写入持久记忆。</p>
+          <p id="reflection-source" class="reflection-source"></p>
+        </section>
+        <section class="panel history-panel" aria-labelledby="history-heading">
+          <header class="panel-header">
+            <div>
+              <p class="eyebrow">DURABLE RECORDS</p>
+              <h2 id="history-heading">最近任务</h2>
+            </div>
+          </header>
+          <ul id="history-list" class="history-list"></ul>
+          <p id="history-empty" class="empty-copy">暂无历史记录。</p>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <span>RescueMind <span id="footer-version">v0.2.0</span></span>
+    <span class="footer-sep" aria-hidden="true">/</span>
+    <span>仅用于仿真验证，不可直接用于真实救援认证或安全关键部署。</span>
+    <span class="footer-spacer"></span>
+    <span>本机 Mission Control · 无外部依赖</span>
+  </footer>
+</body>
+</html>

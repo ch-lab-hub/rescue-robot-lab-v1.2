@@ -1,0 +1,27 @@
+name: Feature request
+description: Propose an improvement that preserves the safety and verification contracts.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed change
+      description: Describe how the change should be tested and what safety invariants it must respect.
+    validations:
+      required: true
+  - type: dropdown
+    id: scope
+    attributes:
+      label: Expected scope
+      options:
+        - Small (docs/tests/local fix)
+        - Medium (new tool, scenario or brain)
+        - Large (adapter, architecture change)
+    validations:
+      required: true

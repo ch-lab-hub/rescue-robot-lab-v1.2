@@ -1,0 +1,96 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    name: Python ${{ matrix.python-version }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+    env:
+      RESCUEMIND_MEMORY_DB: ${{ runner.temp }}/ci-memory.sqlite3
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install package and development tools
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+
+      - name: Lint
+        run: |
+          python -m ruff check rescuemind tests
+          python -m ruff format --check rescuemind tests
+          node --check rescuemind/webui/app.js
+
+      - name: Type check
+        run: python -m mypy rescuemind
+
+      - name: Test
+        run: python -m pytest -q
+
+      - name: Coverage
+        if: matrix.python-version == '3.12'
+        run: python -m pytest --cov=rescuemind --cov-report=xml --cov-report=term-missing -q
+
+      - name: Upload coverage artifact
+        if: matrix.python-version == '3.12'
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-xml
+          path: coverage.xml
+          if-no-files-found: error
+
+      - name: Smoke-test CLI, dashboard assets and trace verifier
+        run: |
+          mkdir -p build
+          python -m rescuemind doctor
+          python -m rescuemind run --scenario training_ground --brain heuristic --quiet --json --trace build/ci-trace.jsonl > build/ci-result.json
+          python -m rescuemind verify-trace build/ci-trace.jsonl
+
+  legacy-c:
+    name: Legacy C baseline (build + self-checks)
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: false
+          install: make mingw-w64-x86_64-gcc
+
+      - name: Build and run legacy C checks
+        run: |
+          cd rescue_agent
+          make clean
+          make
+          ./build/rescue_agent.exe --fsm-test
+          ./build/rescue_agent.exe --hal-test
+          ./build/rescue_agent.exe --selftest --report build/run.jsonl
+          ./build/rescue_agent.exe --report-check build/run.jsonl
+          ./build/vision_test.exe

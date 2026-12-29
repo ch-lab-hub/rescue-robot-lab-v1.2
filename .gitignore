@@ -26,3 +26,28 @@ Thumbs.db
 
 # OS / 系统
 desktop.ini
+
+# Python / tooling
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+dist/
+site/
+/build/
+
+# RescueMind runtime data
+.rescuemind/
+traces/
+*.sqlite3
+*.sqlite3-shm
+*.sqlite3-wal
+*.sqlite3-journal

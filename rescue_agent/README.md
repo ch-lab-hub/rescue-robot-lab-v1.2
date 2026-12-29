@@ -1,5 +1,8 @@
 # rescue_agent
 
+> [!WARNING]
+> **历史 C99 规则基线，非当前主程序。** 这里保留的是原版有限状态机 + BFS 仿真器，用于复现、对照与审计；它没有 LLM 工具调用、目标级规划、持久记忆、反思、恢复或独立安全监督器。其自检 PASS 不代表救援完成（原基线只救出 1 名、电量耗尽）。请使用仓库根目录的新运行时 `rescuemind`（`python -m rescuemind ...`），并阅读 [`../docs/AUDIT.md`](../docs/AUDIT.md) 与 [`../README.md`](../README.md)。本目录代码与基线快照冻结，不作为真机或 AI 智能体能力的证据。
+
 主仿真程序：一个在未知网格地图中自主探索、发现并救援被困人员的机器人智能体。纯 C99 实现，附浏览器仪表盘。
 
 Main simulator: an autonomous robot agent that explores an unknown grid map, detects and rescues victims. Pure C99, with a browser dashboard.

@@ -1,0 +1,44 @@
+{
+  "name": "subway_aftershock",
+  "title": "地铁余震 · Subway Aftershock",
+  "description": "多区域地铁布局：4 名被困人员、两处扼守通道的火情、反复余震和一次通信中断，考验风险规避与重规划。",
+  "difficulty": "hard",
+  "width": 20,
+  "height": 20,
+  "agent_start": [0, 0],
+  "base": [0, 0],
+  "goal": "Rescue all four reported survivors and return to base while avoiding unstable sectors.",
+  "obstacles": [
+    [0, 6], [1, 6], [2, 6], [3, 6], [5, 6], [6, 6], [7, 6], [8, 6], [9, 6], [10, 6], [11, 6], [13, 6], [14, 6], [15, 6],
+    [10, 7], [10, 8], [10, 10], [10, 11], [10, 12],
+    [2, 13], [3, 13], [4, 13], [5, 13], [7, 13], [8, 13], [9, 13], [10, 13], [11, 13], [12, 13], [13, 13], [14, 13], [16, 13], [17, 13], [18, 13], [19, 13],
+    [4, 14], [4, 15], [4, 16], [4, 18], [4, 19]
+  ],
+  "victims": [
+    {"id": "V1", "x": 8, "y": 3, "triage": 2, "note": "Platform level"},
+    {"id": "V2", "x": 15, "y": 9, "triage": 4, "note": "Near eastern stairwell"},
+    {"id": "V3", "x": 2, "y": 17, "triage": 5, "note": "Critical, lower tunnel"},
+    {"id": "V4", "x": 17, "y": 17, "triage": 3, "note": "Trapped behind service door"}
+  ],
+  "hazards": [
+    {"kind": "fire", "x": 6, "y": 5, "radius": 2, "intensity": 70, "decay_per_tick": 2, "growth_period": 14, "max_radius": 3},
+    {"kind": "fire", "x": 15, "y": 14, "radius": 2, "intensity": 65, "decay_per_tick": 2, "growth_period": 0, "max_radius": 0},
+    {"kind": "aftershock", "x": 12, "y": 3, "radius": 2, "intensity": 50, "decay_per_tick": 5, "growth_period": 0, "max_radius": 0}
+  ],
+  "events": [
+    {"at_tick": 24, "kind": "comms_outage", "params": {"duration": 20}},
+    {"at_tick": 42, "kind": "hazard", "params": {"kind": "aftershock", "center": [16, 10], "radius": 3, "intensity": 64, "decay_per_tick": 7}},
+    {"at_tick": 78, "kind": "hazard", "params": {"kind": "aftershock", "center": [8, 16], "radius": 3, "intensity": 62, "decay_per_tick": 8}}
+  ],
+  "battery": 100,
+  "rescue_kits": 3,
+  "max_steps": 640,
+  "sensor_radius": 3,
+  "low_battery_threshold": 25,
+  "risk_limit": 40,
+  "evacuation_risk": 72,
+  "return_reserve": 3,
+  "rescue_battery_cost": 3,
+  "charge_ticks": 5,
+  "seed": 19
+}

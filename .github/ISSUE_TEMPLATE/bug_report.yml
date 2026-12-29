@@ -1,0 +1,52 @@
+name: Bug report
+description: Report a reproducible defect in the simulator, agent runtime, CLI, API or dashboard.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please remove API keys, personal data and any sensitive trace content before posting.
+        This project is a simulation runtime, not certified rescue hardware.
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: What happened, and what did you expect instead?
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Reproduction steps
+      placeholder: |
+        1. python -m rescuemind ...
+        2. ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version / commit
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Simulator or safety governor
+        - Planner / heuristic brain
+        - LLM brain or provider client
+        - Memory / checkpoints
+        - Trace verifier
+        - CLI
+        - Dashboard / API
+        - Legacy C baseline
+        - Documentation
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or trace excerpt
+      render: text

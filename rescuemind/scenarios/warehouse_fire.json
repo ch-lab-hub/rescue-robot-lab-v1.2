@@ -1,0 +1,43 @@
+{
+  "name": "warehouse_fire",
+  "title": "仓库火情 · Warehouse Fire",
+  "description": "隔断仓库内有 5 名被困人员、持续扩大的火情、后续余震和一段 15 tick 的上行链路中断。",
+  "difficulty": "standard",
+  "width": 20,
+  "height": 20,
+  "agent_start": [0, 0],
+  "base": [0, 0],
+  "goal": "Rescue all five reported survivors and return to base without entering a high-risk cell.",
+  "obstacles": [
+    [6, 0], [6, 1], [6, 2], [6, 3], [6, 4], [6, 6], [6, 7], [6, 8], [6, 9], [6, 10], [6, 11],
+    [7, 8], [8, 8], [9, 8], [10, 8], [11, 8], [12, 8], [14, 8], [15, 8], [16, 8], [17, 8], [18, 8], [19, 8],
+    [13, 9], [13, 10], [13, 11], [13, 12], [13, 13], [13, 15], [13, 16], [13, 17], [13, 18], [13, 19]
+  ],
+  "victims": [
+    {"id": "V1", "x": 4, "y": 7, "triage": 4, "note": "Trapped beside shelving"},
+    {"id": "V2", "x": 10, "y": 4, "triage": 3, "note": "Conscious, smoke exposure"},
+    {"id": "V3", "x": 16, "y": 13, "triage": 5, "note": "Critical, near loading dock"},
+    {"id": "V4", "x": 17, "y": 17, "triage": 2, "note": "Minor injuries"},
+    {"id": "V5", "x": 3, "y": 17, "triage": 4, "note": "Trapped in lower aisle"}
+  ],
+  "hazards": [
+    {"kind": "fire", "x": 11, "y": 10, "radius": 2, "intensity": 75, "decay_per_tick": 1, "growth_period": 12, "max_radius": 4},
+    {"kind": "collapse", "x": 16, "y": 6, "radius": 2, "intensity": 68, "decay_per_tick": 6, "growth_period": 0, "max_radius": 0},
+    {"kind": "aftershock", "x": 4, "y": 14, "radius": 3, "intensity": 58, "decay_per_tick": 5, "growth_period": 0, "max_radius": 0}
+  ],
+  "events": [
+    {"at_tick": 28, "kind": "comms_outage", "params": {"duration": 15}},
+    {"at_tick": 45, "kind": "hazard", "params": {"kind": "aftershock", "center": [8, 16], "radius": 3, "intensity": 60, "decay_per_tick": 7}}
+  ],
+  "battery": 100,
+  "rescue_kits": 3,
+  "max_steps": 560,
+  "sensor_radius": 3,
+  "low_battery_threshold": 24,
+  "risk_limit": 40,
+  "evacuation_risk": 75,
+  "return_reserve": 3,
+  "rescue_battery_cost": 3,
+  "charge_ticks": 5,
+  "seed": 7
+}

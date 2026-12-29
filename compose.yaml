@@ -1,0 +1,17 @@
+services:
+  rescuemind:
+    build: .
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      RESCUEMIND_MEMORY_DB: /data/memory.sqlite3
+      RESCUEMIND_BRAIN: ${RESCUEMIND_BRAIN:-auto}
+      RESCUEMIND_LLM_BASE_URL: ${RESCUEMIND_LLM_BASE_URL:-https://api.openai.com/v1}
+      RESCUEMIND_LLM_MODEL: ${RESCUEMIND_LLM_MODEL:-}
+      RESCUEMIND_LLM_API_KEY: ${RESCUEMIND_LLM_API_KEY:-}
+    volumes:
+      - rescuemind-data:/data
+    restart: unless-stopped
+
+volumes:
+  rescuemind-data:
