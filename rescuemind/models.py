@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import math
 import re
+import time
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
@@ -530,6 +532,14 @@ class HazardSighting:
 
 @dataclass(frozen=True)
 class Observation:
+    """Observation metadata uses a monotonic clock (same timebase as ``time.monotonic``).
+
+    ``expires_at`` is an inclusive-expiry deadline on that same monotonic clock
+    (an observation is expired when ``now >= expires_at``). ``expires_at=None`` is
+    reserved for internal non-realtime simulator observations that do not age in
+    wall/monotonic time; real-time adapters must supply an explicit deadline.
+    """
+
     tick: int
     position: Coord
     battery: int
@@ -540,12 +550,73 @@ class Observation:
     comms_up: bool
     command_complete: bool
     mission_status: MissionStatus = MissionStatus.RUNNING
+    timestamp: float = field(default_factory=time.monotonic)
+    source: str = "grid_sim"
+    confidence: float = 1.0
+    expires_at: float | None = None
+
+    def __post_init__(self) -> None:
+        if not math.isfinite(self.timestamp):
+            raise ValueError("observation timestamp must be finite")
+        if not self.source or not self.source.strip():
+            raise ValueError("observation source must be non-empty")
+        if not math.isfinite(self.confidence) or not 0.0 <= self.confidence <= 1.0:
+            raise ValueError("observation confidence must be within [0.0, 1.0]")
+        if self.expires_at is not None and not math.isfinite(self.expires_at):
+            raise ValueError("observation expires_at must be finite or None")
+
+    def is_expired(self, now: float | None = None) -> bool:
+        """Return True when the observation has reached its monotonic expiry."""
+
+        if self.expires_at is None:
+            return False
+        current = time.monotonic() if now is None else now
+        return current >= self.expires_at
 
     def cell(self, pos: Coord) -> CellObservation | None:
         for item in self.cells:
             if item.pos == pos:
                 return item
         return None
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "tick": self.tick,
+            "position": [self.position[0], self.position[1]],
+            "battery": self.battery,
+            "kits": self.kits,
+            "steps_left": self.steps_left,
+            "cells": [
+                {
+                    "x": cell.x,
+                    "y": cell.y,
+                    "terrain": cell.terrain.value,
+                    "risk": cell.risk,
+                    "victim_id": cell.victim_id,
+                    "triage": cell.triage,
+                }
+                for cell in self.cells
+            ],
+            "hazards": [
+                {
+                    "id": hazard.id,
+                    "kind": hazard.kind.value,
+                    "x": hazard.x,
+                    "y": hazard.y,
+                    "radius": hazard.radius,
+                    "intensity": hazard.intensity,
+                    "decay_per_tick": hazard.decay_per_tick,
+                }
+                for hazard in self.hazards
+            ],
+            "comms_up": self.comms_up,
+            "command_complete": self.command_complete,
+            "mission_status": self.mission_status.value,
+            "timestamp": self.timestamp,
+            "source": self.source,
+            "confidence": self.confidence,
+            "expires_at": self.expires_at,
+        }
 
 
 @dataclass(frozen=True)

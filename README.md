@@ -507,3 +507,9 @@ When contributing a new tool, scenario or brain, read [CONTRIBUTING.md](CONTRIBU
 ### License
 
 Code in this repository is licensed under the [MIT License](LICENSE). Upstream open-source projects were reviewed as design references only; no source code was copied. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for legacy third-party assets under `rescue_agent/`.
+
+### Stage 1 read-only adapter freeze (incremental note)
+
+- `RobotAdapter` Protocol is frozen in `rescuemind/adapters/base.py`; Stage 1 implements only the read-only path (`observe` / `health`). Read-only adapters always deny `execute` (`readonly_mode`) and never publish control topics; `emergency_stop` only latches a local software flag, never replacing an independent hardware E-stop.
+- `Observation` now carries monotonic `timestamp`, `source`, `confidence` and `expires_at`. `BeliefMap.update()` treats expired, low-confidence or out-of-order observations as unknown (never safe floor), retains known hazards and keeps last trusted pose/tick. `SafetyGovernor` and `kernel.py` are unchanged and remain simulation-only.
+- `ReplayRobotAdapter` replays JSONL without ROS 2; `RosHealthAdapter` optionally imports ROS 2 under `try/except ImportError` (packaged as the optional `ros` extra) and subscribes only to `/diagnostics`, battery and localization topics. Unmeasured constants are tagged `# [unverified]` and listed in [docs/UNVERIFIED.md](docs/UNVERIFIED.md). See [docs/ROBOT_INTEGRATION.md](docs/ROBOT_INTEGRATION.md) section "阶段 1 只读".

@@ -1,6 +1,6 @@
 # 从仿真走向真机：适配路线与硬约束
 
-> 状态说明：当前仓库**没有实现** ROS 2、MAVLink、CAN、串口或任何真实机器人驱动。以下内容是工程接口与安全路线，不是“已支持真机”的声明。
+> 状态说明：当前仓库在 `rescuemind/adapters/` 冻结了 `RobotAdapter` Protocol，并提供 JSONL 回放适配器与一个**可选、未经真机实测**的只读 ROS 2 健康/定位订阅适配器。仍**没有实现**运动、机械臂、救援执行或 MAVLink/CAN/串口驱动，也没有任何适配器接入 `MissionRunner` 主循环。以下内容不是“已支持真机”的声明。
 
 ## 1. 为什么要适配器，而不是改 `SafetyGovernor`
 
@@ -23,22 +23,25 @@
                    导航/机械臂/救援装置/硬件安全控制器
 ```
 
-## 2. 建议的 RobotAdapter 接口（尚未实现）
+## 2. RobotAdapter 接口（Protocol 已冻结于 `rescuemind/adapters/base.py`；阶段 1 仅实现只读）
 
 ```python
+@runtime_checkable
 class RobotAdapter(Protocol):
     def observe(self) -> Observation:
         """Return a timestamped, confidence-aware observation; never ground truth."""
 
     def execute(self, call: ToolCall) -> ToolResult:
-        """Execute a validated action with timeout/idempotency keys and return measured outcome."""
+        """Execute a validated action; read-only adapters deny it without side effects."""
 
     def emergency_stop(self) -> None:
         """Best-effort software request; the hardware E-stop must remain independent."""
 
     def health(self) -> dict[str, object]:
-        """Battery BMS, motor temps, localization confidence, lidar/bumper status, comms."""
+        """Battery BMS, localization confidence, diagnostics and adapter health."""
 ```
+
+阶段 1（只读）只落地 `observe()` 与 `health()`；两个只读适配器的 `execute(call)` 一律返回 `ToolResult(ok=False, code="readonly_mode", outcome=ToolOutcome.DENIED)`，不产生任何执行器副作用；`emergency_stop()` 只锁存本地软件标志（`RosHealthAdapter` 可选触发调用方注入的回调），不替代、也不声称替代硬件急停。
 
 需要替换/扩展的模块：
 
@@ -74,6 +77,32 @@ class RobotAdapter(Protocol):
 - 在真实底盘/工作站上实现只读 `RobotAdapter.health/observe`：BMS、激光雷达/相机、定位置信度、急停状态。
 - 先用只读工具/影子模式把真实传感器映射为 `Observation`，对比人工标注与信念地图；不自动执行移动/施救。
 - 将安全监督器映射为“安全包线计算器”，输出进硬件安全控制器作为约束输入，而不是替代它。
+
+#### 阶段 1 只读：当前已落地的软件接口与边界
+
+**范围**：只完成接口冻结、只读回放与只读 ROS 2 健康订阅的软件层；`kernel.py` 主循环、`safety.py` 的 `SafetyGovernor` 不变量、10 个白名单工具和冻结 C 基线均未改动。`SafetyGovernor` 目前仍接收 `GridWorld` 并读取仿真电量/位置，**尚未**把真机观测接入主循环或真机安全包线。
+
+1. **`Observation` 元数据（`rescuemind/models.py`）**
+   - `timestamp: float`：单调时钟秒数，与本地 `time.monotonic()` 同一时间基准（默认 `default_factory=time.monotonic`），不取墙上时间。跨机器对齐必须先做时钟映射，不能直接比较两台机器的 `time.monotonic()`。
+   - `source: str`：非空来源标识（如 `grid_sim`、`replay:<原来源>`、`ros_health`）。
+   - `confidence: float`：`[0.0, 1.0]` 内的观测整体置信度（构造时校验）。
+   - `expires_at: float | None`：与 `timestamp` 同一单调时钟的过期截止点；`now >= expires_at` 即过期（`observation.is_expired(now)`）。`None` 仅留给不做实时老化的内部仿真观测（`GridWorld.observe()`）；面向实时硬件/回放的适配器必须给出有限 `expires_at`。
+2. **`BeliefMap.update()` 过期/低置信/乱序策略（`rescuemind/belief.py`）**
+   - 拒绝条件（按序判定）：`is_expired(now)` → `last_rejection="expired"`；`confidence < min_confidence`（默认 `DEFAULT_MIN_OBSERVATION_CONFIDENCE = 0.6`，见 `docs/UNVERIFIED.md`）→ `"low_confidence"`；单调 `timestamp` 早于上次被接受的观测，或 `tick` 回退 → `"out_of_order"`。
+   - **按未知处理，不填补为安全**：被拒绝观测的 `cells` 中落在地图范围内的格子会从 `belief.cells` 移除（即便先前曾被标为 `FLOOR/risk=0`，现在 `cell_at` 为 `None`、`safe_passable` 为 `False`）；观测本身携带的新格子不会写入信念地图。
+   - **不回滚、不放松已知风险**：`position`、`tick`、`comms_up`、`mission_status` 保持上一次可信值不变；拒绝观测不新增/更新伤员与危险源，且不会清除已知的 `hazards`（保留已知危险是保守方向）。`last_rejection`、`rejected_observations`、`last_observation_timestamp` 记入诊断字段并兼容 `to_state/from_state`（checkpoint `version` 仍为 1）。
+3. **`ReplayRobotAdapter`（`rescuemind/adapters/replay.py`，纯标准库）**
+   - 输入为每行一个 JSON 对象的 JSONL（字段与 `Observation.to_dict()` 一致：`tick/position/battery/kits/steps_left/cells/hazards/comms_up/command_complete/mission_status/timestamp/source/confidence/expires_at`）。可用 `GridWorld.observe().to_dict()` 录制仿真观测，测试禁止伪造看似真机实测的传感器日志。
+   - 严格按**文件行序**返回，不擅自重排乱序帧；在 `health()["out_of_order_frames"]` 统计乱序，并把帧交给 `BeliefMap.update()` 由其拒绝回滚。文件读完时 `observe()` 抛出 `ReplayExhaustedError`。
+   - 时间戳重定基：首帧 `observe()` 时把记录时间轴平移到注入 `clock`（默认 `time.monotonic()`）的当前时刻，保持帧间间隔与原始 `expires_at` 时长不变；若记录行 `expires_at` 为 `null`，使用 `default_ttl_s`（默认 `DEFAULT_REPLAY_TTL_S`，`[unverified]`）。`source` 改写为 `"replay:<原 source>"`。
+   - 可注入 `clock`（例如测试假时钟）以确定性验证过期；`health()` 报告回放进度、乱序帧数、返回时已过期帧数、最近置信度与本地急停锁存状态。
+4. **`RosHealthAdapter`（`rescuemind/adapters/ros_health.py`，可选导入 ROS 2）**
+   - 通过 `try/except ImportError` 可选导入 `rclpy` 及 `diagnostic_msgs`/`sensor_msgs`/`geometry_msgs`，对应打包 extra：`pip install -e ".[ros]"`（需在 ROS 2 发行版环境内安装；消息包随发行版提供）。未安装 ROS 2 时导入 `rescuemind.adapters` 与运行全部 `pytest` 不受影响。
+   - **只订阅、零发布**：构造时仅调用 `create_subscription` 订阅 `/diagnostics`（默认）、`/battery_state`（默认，BMS 电量比例/电压）与 `/amcl_pose`（默认可换 `localization_topic`/`localization_msg_type`）三个话题；类内没有任何 `create_publisher` 或控制话题发布。`execute()` 始终拒绝。
+   - 新鲜度语义：`observe()` 的 `timestamp` 取**最近一次定位消息到达的本机单调时刻**（而非调用 `observe()` 的时刻），`expires_at = timestamp + observation_ttl_s`；定位长期未刷新时生成的观测自然已过期。在尚未收到任何定位消息时 `confidence=0.0`，`BeliefMap` 按低置信拒绝，绝不把默认 `(0, 0)` 当成可信站位。
+   - 不伪造地形：因该类只融合健康/BMS/定位，不融合激光/视觉栅格，`observe()` 返回 `cells=()`、`hazards=()`（未知区域保持未知）；`battery` 在无 BMS 读数时保守给 `0`、`kits=0`、`steps_left=0`，`mission_status=MissionStatus.PAUSED`（只读影子态）。置信度优先取定位消息 `confidence` 字段，缺失时用协方差映射（系数为 `[unverified]` 常量）。
+   - `health()` 报告电池新鲜度（`DEFAULT_BATTERY_STALE_S`）、诊断级别与新鲜度（`DIAGNOSTIC_STATUS_ERROR = 2` 来自 ROS 消息规范）、定位置信度与新鲜度（`DEFAULT_OBSERVATION_TTL_S`）等；上述超时/QoS 常量均登记在 [`docs/UNVERIFIED.md`](UNVERIFIED.md)，尚未实测标定。
+   - 也可向构造函数传入已存在的 `node`（便于由上层管理 rclpy 生命周期或注入测试替身）；仅在自行创建 `node` 时可用 `close()` 销毁。
 
 ### 阶段 2：受限自动移动
 

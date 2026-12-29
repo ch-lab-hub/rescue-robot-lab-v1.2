@@ -38,6 +38,10 @@ dev = [
   "ruff>=0.8",
   "mypy>=1.11",
 ]
+# Message packages (diagnostic_msgs, sensor_msgs, geometry_msgs) ship with the ROS 2 distribution.
+ros = [
+  "rclpy>=3.6",
+]
 
 [project.scripts]
 rescuemind = "rescuemind.cli:main"
@@ -83,3 +87,7 @@ disallow_untyped_defs = true
 no_implicit_optional = true
 strict_equality = true
 exclude = ["rescue_agent/", "rescue_baseline/"]
+
+[[tool.mypy.overrides]]
+module = ["rclpy", "rclpy.*", "sensor_msgs", "sensor_msgs.*", "diagnostic_msgs", "diagnostic_msgs.*", "geometry_msgs", "geometry_msgs.*"]
+ignore_missing_imports = true

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass
 from typing import Any
 
@@ -14,7 +15,15 @@ from .models import (
     Terrain,
 )
 
-__all__ = ["BeliefMap", "CellMemory", "KnownHazard", "KnownVictim"]
+__all__ = [
+    "DEFAULT_MIN_OBSERVATION_CONFIDENCE",
+    "BeliefMap",
+    "CellMemory",
+    "KnownHazard",
+    "KnownVictim",
+]
+
+DEFAULT_MIN_OBSERVATION_CONFIDENCE = 0.6  # [unverified]
 
 _CARDINALS: tuple[Coord, ...] = ((1, 0), (-1, 0), (0, 1), (0, -1))
 
@@ -129,10 +138,13 @@ class KnownHazard:
 class BeliefMap:
     """Belief map: known terrain, risk and survivor sightings.
 
-    Unknown coordinates are simply absent from ``cells``.  Stale risk values are
-    deliberately retained until a cell is observed again.  This conservative
-    behaviour prevents the planner from walking through a previously burning
-    corridor based on an optimistic decay guess.
+    Unknown coordinates are simply absent from ``cells``.  Stale risk values on
+    cells outside a rejected observation's footprint are deliberately retained
+    until re-observed, and known hazards are never cleared by rejected updates.
+    However, a rejected (expired, low-confidence or out-of-order) observation is
+    never merged as ground truth: its reported cells are dropped back to unknown
+    rather than left marked safe from an unverified reading, and pose/telemetry
+    fields are left untouched.
     """
 
     def __init__(
@@ -144,13 +156,17 @@ class BeliefMap:
         expected_victims: int,
         sensor_radius: int,
         risk_limit: int,
+        min_confidence: float = DEFAULT_MIN_OBSERVATION_CONFIDENCE,
     ) -> None:
+        if not 0.0 <= min_confidence <= 1.0:
+            raise ValueError("min_confidence must be within [0.0, 1.0]")
         self.width = width
         self.height = height
         self.base = base
         self.expected_victims = expected_victims
         self.sensor_radius = sensor_radius
         self.risk_limit = risk_limit
+        self.min_confidence = min_confidence
         self.cells: dict[Coord, CellMemory] = {}
         self.victims: dict[str, KnownVictim] = {}
         self.hazards: dict[str, KnownHazard] = {}
@@ -159,9 +175,24 @@ class BeliefMap:
         self.command_complete = False
         self.comms_up = True
         self.mission_status = "running"
+        self.last_observation_timestamp: float | None = None
+        self.last_rejection: str | None = None
+        self.rejected_observations = 0
 
     # ------------------------------------------------------------- updates
-    def update(self, observation: Observation) -> None:
+    def update(self, observation: Observation, *, now: float | None = None) -> None:
+        current_time = time.monotonic() if now is None else now
+        rejection = self._rejection_reason(observation, current_time)
+        if rejection is not None:
+            self.last_rejection = rejection
+            self.rejected_observations += 1
+            for observed in observation.cells:
+                if self.in_bounds(observed.pos):
+                    self.cells.pop(observed.pos, None)
+            return
+
+        self.last_rejection = None
+        self.last_observation_timestamp = observation.timestamp
         self.tick = observation.tick
         self.position = observation.position
         self.command_complete = observation.command_complete
@@ -171,6 +202,20 @@ class BeliefMap:
             self._apply_cell(observed, observation.tick)
         for sighting in observation.hazards:
             self.hazards[sighting.id] = KnownHazard(sighting, observation.tick)
+
+    def _rejection_reason(self, observation: Observation, now: float) -> str | None:
+        if observation.is_expired(now):
+            return "expired"
+        if observation.confidence < self.min_confidence:
+            return "low_confidence"
+        if (
+            self.last_observation_timestamp is not None
+            and observation.timestamp < self.last_observation_timestamp
+        ):
+            return "out_of_order"
+        if observation.tick < self.tick:
+            return "out_of_order"
+        return None
 
     def _apply_cell(self, observed: CellObservation, tick: int) -> None:
         old = self.cells.get(observed.pos)
@@ -287,6 +332,10 @@ class BeliefMap:
             "cells": [cell.to_state() for cell in self.cells.values()],
             "victims": [victim.to_state() for victim in self.victims.values()],
             "hazards": [hazard.to_state() for hazard in self.hazards.values()],
+            "min_confidence": self.min_confidence,
+            "last_observation_timestamp": self.last_observation_timestamp,
+            "last_rejection": self.last_rejection,
+            "rejected_observations": self.rejected_observations,
         }
 
     @classmethod
@@ -306,6 +355,14 @@ class BeliefMap:
         belief.command_complete = bool(state.get("command_complete", False))
         belief.comms_up = bool(state.get("comms_up", True))
         belief.mission_status = str(state.get("mission_status", "running"))
+        belief.min_confidence = float(
+            state.get("min_confidence", DEFAULT_MIN_OBSERVATION_CONFIDENCE)
+        )
+        raw_last_ts = state.get("last_observation_timestamp")
+        belief.last_observation_timestamp = None if raw_last_ts is None else float(raw_last_ts)
+        raw_rejection = state.get("last_rejection")
+        belief.last_rejection = None if raw_rejection is None else str(raw_rejection)
+        belief.rejected_observations = int(state.get("rejected_observations", 0))
         belief.cells = {
             (int(raw["x"]), int(raw["y"])): CellMemory.from_state(raw) for raw in state["cells"]
         }
