@@ -23,6 +23,16 @@
 - 工程化：`pyproject.toml`、Makefile、Dockerfile/compose、pre-commit、Dependabot、Issue/PR 模板、GitHub Actions CI（Python 3.11–3.13 + 旧 C 构建）。
 - 完整文档：架构、原代码审计、基准、运维、LLM 接入、威胁模型、真机路线、上游调研、路线图、安全/贡献/行为准则。
 
+**2026-12-29 增量更新（阶段 1 真机前只读准备，版本号仍为 1.2.0）：**
+
+- 冻结只读接口 `RobotAdapter` Protocol（`rescuemind/adapters/base.py`）；`Observation` 增加 `timestamp`/`source`/`confidence`/`expires_at`。
+- `BeliefMap.update()` 对过期、低置信、乱序观测拒收，其覆盖区域退回未知而不填补为安全，保留已知危险与位姿。
+- 新增 `ReplayRobotAdapter`（JSONL 回放）与可选导入的只读 `RosHealthAdapter`（订阅 `/diagnostics`、电池、定位，零控制话题发布，`ros` extra）。两者 `execute()` 均拒绝。
+- 新增对抗仿真 `AdversarialWorld`（延迟、丢包、±1 格漂移、风险过期、BMS 跳变、运动卡死）与 `scripts/adversarial_sweep.py`，产出 `benchmarks/results/adversarial-v0.1.{json,md}`（70 场景 × 5 故障配置 + 基线，如实披露 4 类自信地犯错模式）。
+- 新增 `scripts/list_unverified.py` 与 `docs/UNVERIFIED.md`：15 个未实测占位常量 `# [unverified]` 与登记表双向强校验，接入 CI 与 `make lint`。
+- 新增硬件日只读验收清单 `docs/BRINGUP.md`（8 项，硬件专属项标注「硬件日才能验证」）及代码锚点自动校验测试。
+- 测试规模由 155 增至 **191 项全部通过**；`SafetyGovernor` 不变量、`kernel.py` 主循环、10 工具白名单与冻结 C 基线均未改动。
+
 ### Changed
 
 - 顶层 README 重写：明确“当前是仿真运行时，不是真机/认证”，把 C 工程定位为历史规则基线；不再以旧 C 自检 PASS 冒充救援完成。
@@ -42,7 +52,7 @@
 
 ### Limitations
 
-- 仅网格仿真；没有 ROS 2/真机适配器或硬件安全认证。
+- 仅网格仿真与只读接入；ROS 2 适配器仅订阅健康/定位且未在真机联调，无运动执行驱动、无硬件安全认证。
 - LLM 端到端自动化验证使用本地脚本化协议替身；未提供真实供应商的大规模质量/成本榜单。
 - 真实 LLM 的文字推理可能包含不准确内容（仅展示，不具安全权限）；trace 无签名/防篡改保证。
 - 本地 70 场景生成扫描（非固定 CI 用例）全部完成且 0 次高危暴露，但 `generated_standard_17` 与 `generated_hard_20` 各有 1 次安全否决；尚无真实 LLM 多供应商质量榜单。

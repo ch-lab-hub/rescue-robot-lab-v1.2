@@ -63,7 +63,7 @@
 4. **企业内部 Agent 原型与评测基线**：作为可运行的离线参考实现，用于验证工具契约、预算控制、检查点恢复与审计日志设计。
 5. **基准与回归测试**：用固定场景和固定随机种子复现策略差异，检查改动是否引入安全回退。
 
-**不适合的场景**：真实火灾/地震现场的无人救援控制、需要硬件安全认证的医疗/工业设备、无人值守的公网服务。当前没有 ROS 2/真机适配器，仪表盘也没有身份认证，默认只监听本机。
+**不适合的场景**：真实火灾/地震现场的无人救援控制、需要硬件安全认证的医疗/工业设备、无人值守的公网服务。当前仅有只读回放适配器与未真机实测的只读 ROS 2 健康适配器，没有真机执行驱动，仪表盘也没有身份认证，默认只监听本机。
 
 ### 与第一版（v1.0）的主要区别
 
@@ -222,7 +222,7 @@ python -m rescuemind run --scenario night_blackout --trace traces/llm.jsonl
 项目记录的 2026-12-29 本地验证（详见 [docs/AUDIT.md](docs/AUDIT.md) 与 [docs/BENCHMARKS.md](docs/BENCHMARKS.md)）：
 
 ```text
-python -m pytest -q                    -> 155 passed
+python -m pytest -q                    -> 191 passed
 coverage (branch)                      -> 84%
 python -m ruff check rescuemind tests  -> All checks passed
 python -m mypy rescuemind              -> Success: no issues found
@@ -237,7 +237,7 @@ GitHub Actions CI 配置涵盖 Python 3.11–3.13 的 lint / format / mypy / tes
 
 ### 诚实边界
 
-- **仅仿真**：没有 ROS 2/真机适配器、硬件安全回路、现场试验或消防/医疗/工业认证；不能用于真实救援现场。
+- **仅仿真与只读接入**：无真机执行驱动、硬件安全回路、现场试验或消防/医疗/工业认证（ROS 2 适配器仅限只读 `health()`/`observe()` 且未经真机联调）；不能用于真实救援现场。
 - **默认不是在线大模型**：不配置 LLM 时运行的是确定性离线效用策略；接入 LLM 后高层计划与工具编排由模型给出，但安全仍由确定性内核强制。
 - **LLM 验证有限**：自动化测试中的 LLM 端到端流程使用本地脚本化协议替身验证工具协议、降级、反思与 trace；未提供真实供应商的大规模质量/成本排行榜，真实模型输出可能包含不准确内容。
 - **基准是内部消融**：`heuristic` 对比的是内部贪心基线，不是第三方 SOTA；70 场景扫描中 2 个场景各出现 1 次安全否决（均已恢复完成），不宣称「完全干净」。
@@ -255,7 +255,7 @@ GitHub Actions CI 配置涵盖 Python 3.11–3.13 的 lint / format / mypy / tes
 | [docs/OPERATIONS.md](docs/OPERATIONS.md) | CLI、环境变量、trace/记忆/检查点、仪表盘、Docker、排障 |
 | [docs/LLM_PROVIDERS.md](docs/LLM_PROVIDERS.md) | OpenAI/DeepSeek/Ollama/vLLM 配置、降级、成本与安全 |
 | [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md) | 安全/隐私威胁模型、已实现缓解、真机前必须补齐的控制 |
-| [docs/ROBOT_INTEGRATION.md](docs/ROBOT_INTEGRATION.md) | RobotAdapter 路线、硬件安全、不可逆动作审批与验收清单（未实现真机适配） |
+| [docs/ROBOT_INTEGRATION.md](docs/ROBOT_INTEGRATION.md) | RobotAdapter 路线、阶段 1 只读接口冻结、硬件安全与不可逆动作审批（附硬件日清单 `docs/BRINGUP.md`，无真机执行驱动） |
 | [docs/UPSTREAM.md](docs/UPSTREAM.md) | 热门开源项目调研、借鉴模式、拒绝照搬的做法、竞争位置诚实评估 |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | 下一步优先级 |
 | [CHANGELOG.md](CHANGELOG.md) | 版本变更 |
@@ -314,7 +314,7 @@ local observation → belief map → brain decision → typed tool proposal → 
 4. **Internal agent prototypes and evaluation baselines**: an offline, runnable reference for tool contracts, budget control, checkpoint recovery and audit logging.
 5. **Benchmarking and regression testing**: replay fixed scenarios and seeds to compare policies and detect safety regressions.
 
-**Not suitable for**: real fire/earthquake rescue control, certified medical/industrial equipment, or unattended public-facing services. There is no ROS 2 or real-hardware adapter, and the dashboard has no authentication and binds to localhost only.
+**Not suitable for**: real fire/earthquake rescue control, certified medical/industrial equipment, or unattended public-facing services. Only read-only replay and untested-in-hardware read-only ROS 2 health adapters exist (no motion/control driver), and the dashboard has no authentication and binds to localhost only.
 
 ### Main differences from v1.0
 
@@ -463,7 +463,7 @@ Without an LLM configuration, the deterministic offline policy runs by default. 
 Project-recorded local validation (2026-12-29; see [docs/AUDIT.md](docs/AUDIT.md) and [docs/BENCHMARKS.md](docs/BENCHMARKS.md)):
 
 ```text
-python -m pytest -q                    -> 155 passed
+python -m pytest -q                    -> 191 passed
 coverage (branch)                      -> 84%
 python -m ruff check rescuemind tests  -> All checks passed
 python -m mypy rescuemind              -> Success: no issues found
@@ -478,7 +478,7 @@ GitHub Actions CI covers Python 3.11–3.13 lint / format / mypy / tests / cover
 
 ### Honest limitations
 
-- **Simulation only**: no ROS 2 / real-hardware adapter, hardware safety loop, field trials or fire/medical/industrial certification. Do not use it for real rescue operations.
+- **Simulation and read-only access only**: no motion/control driver, hardware safety loop, field trials or fire/medical/industrial certification (the ROS 2 adapter is read-only health/observe and has not been tested on hardware). Do not use it for real rescue operations.
 - **Not an online LLM by default**: without LLM configuration the runtime executes a deterministic offline utility policy. With an LLM, high-level planning and tool orchestration come from the model, while safety remains enforced by the deterministic kernel.
 - **Limited LLM validation**: automated LLM end-to-end tests use a local scripted protocol double to validate tool protocol, degradation, reflection and trace integrity. There is no large-scale real-provider quality/cost leaderboard, and real model text may be inaccurate.
 - **Benchmark is an internal ablation**: `heuristic` is compared with an internal greedy baseline, not third-party SOTA. In the 70-scenario sweep two scenarios each produced one safety denial (both recovered and completed); the result is not claimed to be "completely clean".
