@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "rescuemind"
 version = "1.2.0"
-description = "Safety-governed autonomous rescue robot agent runtime"
+description = "Safety-governed rescue agent runtime with grid simulation, adversarial fault benchmarks, and Stage 1 read-only RobotAdapter interfaces"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"

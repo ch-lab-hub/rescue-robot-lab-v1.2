@@ -1,8 +1,11 @@
-"""RescueMind: a safety-governed autonomous rescue-robot agent runtime.
+"""RescueMind: a safety-governed rescue-robot agent simulation runtime.
 
-The package is intentionally dependency-free at runtime.  The C simulator in
-``rescue_agent/`` is retained as a legacy reference implementation; the Python
-runtime in this package is the supported agent stack.
+The core package is intentionally dependency-free at runtime.  The C simulator
+in ``rescue_agent/`` is retained as a frozen historical reference.  In addition
+to the grid simulation runtime, ``rescuemind.adapters`` provides a frozen
+``RobotAdapter`` protocol with replay and optional read-only ROS 2 health
+adapters (Stage 1 read-only scope only: no motion/control driver, not wired into
+``MissionRunner`` and not validated on physical hardware).
 """
 
 from __future__ import annotations

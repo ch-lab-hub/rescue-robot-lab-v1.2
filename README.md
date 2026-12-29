@@ -10,7 +10,9 @@
 > **让大脑决定「做什么」，让独立安全监督器决定「绝对不能做什么」。**
 > *Let the brain decide what to do; let an independent safety governor decide what it must never do.*
 
-**当前版本 / Release:** v1.2（Python 包版本 `1.2.0`） · **运行环境 / Runtime:** Python 3.11+，零第三方运行时依赖 / zero third-party runtime dependencies · **许可 / License:** MIT
+**当前版本 / Release:** [v1.2](https://github.com/ch-lab-hub/rescue-robot-lab-v1.2/releases/tag/v1.2)（Python 包版本 `1.2.0`） · **运行环境 / Runtime:** Python 3.11+，核心零第三方运行时依赖 / zero third-party core runtime dependencies · **许可 / License:** MIT
+
+**当前最新状态（2026-12-29 更新）**：在 v1.2 仿真内核不变的前提下，已完成「阶段 1 只读硬件接口冻结 + 观测新鲜度约束 + 对抗故障仿真 + 未实测参数 CI 校验 + 硬件日验收清单」。当前提供**回放与只读 ROS 2 健康适配器**（无运动/救援执行驱动、未接入 `MissionRunner`、未经真机联调），不能用于真实救援控制。
 
 [中文](#中文) | [English](#english)
 
@@ -27,11 +29,12 @@
 - **认知自主**：每一步由大脑根据当前观测、信念、预算与工具反馈自主决定调用哪个白名单工具，而不是执行固定的 `if/else` 剧本；
 - **安全可控**：所有动作必须经过独立、确定性的安全监督器（`SafetyGovernor`）复核；模型或策略的任何提议都不能绕过地形、风险、返航电量、救援前置条件与操作员控制；
 - **可恢复、可审计**：任务状态通过 SQLite 持久化，决策后写入检查点，可中断续跑；全链路写入严格 JSONL trace，配套语义校验器与本地 Mission Control 仪表盘；
-- **可复现评测**：同一场景、同一工具、同一安全约束下，提供可重复运行的基准与稳健性扫描。
+- **可复现评测**：同一场景、同一工具、同一安全约束下，提供可重复运行的基准、稳健性扫描与多故障对抗扫描；
+- **只读接口与诚实边界（v1.2 最新增量）**：冻结 `RobotAdapter` 协议，提供回放与可选只读 ROS 2 健康适配器；观测带时间戳、置信度与过期时间，过期/低置信/乱序数据在信念地图中按未知处理，绝不默认当成安全。
 
 **适用对象**：救援机器人/应急智能体方向的研究者与工程师、LLM Agent 安全架构学习者、高校课程设计与毕业设计、需要可审计 Agent 运行时的团队。
 
-**明确边界**：当前版本运行在**离散网格仿真**中，不是真机系统，也不宣称获得消防、医疗或工业安全认证。原 C99 规则工程保留在 `rescue_agent/` 与 `rescue_baseline/`，定位为**历史规则基线**，由 `rescuemind` Python 运行时承担主产品职责。详见 [docs/AUDIT.md](docs/AUDIT.md) 与 [docs/ROBOT_INTEGRATION.md](docs/ROBOT_INTEGRATION.md)。
+**明确边界**：核心运行仍基于**离散网格仿真**，新增硬件接口仅覆盖**只读阶段 1**（`observe`/`health`），不是真机控制系统，也不宣称获得消防、医疗或工业安全认证。`RosHealthAdapter` 未在真实 ROS 2/硬件上完成联调，所有只读适配器的 `execute()` 一律拒绝执行。原 C99 规则工程保留在 `rescue_agent/` 与 `rescue_baseline/`，定位为**历史规则基线**，由 `rescuemind` Python 运行时承担主运行时职责。详见 [docs/AUDIT.md](docs/AUDIT.md)、[docs/ROBOT_INTEGRATION.md](docs/ROBOT_INTEGRATION.md) 与 [docs/BRINGUP.md](docs/BRINGUP.md)。
 
 ### 核心能力
 
@@ -45,7 +48,11 @@
 | 可观测、可审计、可回放 | JSONL trace 记录大脑决策、工具请求、安全裁决、工具结果、世界事件、检查点与复盘；`verify-trace` 做语义闭环校验 | `rescuemind/tracing.py` |
 | Mission Control 仪表盘 | 本地 Canvas 战争迷雾地图、计划、思考、遥测、事件流、复盘、历史与暂停/继续/急停；仅监听本机并校验 Host | `rescuemind/server.py`、`webui/` |
 | 可复现基准 | 固定场景消融对比（效用策略 vs 内部贪心基线），公开原始 JSON/Markdown 结果；70 场景稳健性扫描 | `benchmarks/`、`scripts/robustness_sweep.py` |
-| 工程质量 | Python 3.11–3.13 CI、pytest 测试、分支覆盖率、Ruff、mypy、Docker/compose、pre-commit、Dependabot、Issue/PR 模板 | `.github/`、`pyproject.toml`、`Dockerfile` |
+| 只读硬件接口（阶段 1 冻结） | `RobotAdapter` Protocol（`observe`/`execute`/`emergency_stop`/`health`）；`ReplayRobotAdapter` 回放 JSONL；`RosHealthAdapter` 可选订阅 ROS 2 `/diagnostics`、电池与定位，零控制话题发布；只读适配器 `execute` 一律拒绝 | `rescuemind/adapters/` |
+| 观测新鲜度与保守信念 | `Observation` 携带 `timestamp/source/confidence/expires_at`；过期、低置信或乱序观测被拒绝且其覆盖格退回未知，保留已知危险、不回滚位姿 | `rescuemind/models.py`、`rescuemind/belief.py` |
+| 对抗仿真与未实测参数治理 | `AdversarialWorld` 注入 6 类传感器/运动故障并公开 70×5 证伪报告；15 个 `# [unverified]` 常量与 `docs/UNVERIFIED.md` 双向强校验并接入 CI | `rescuemind/sim/adversarial.py`、`scripts/list_unverified.py` |
+| 硬件日只读验收清单 | 8 项检查（独立急停、失电抱闸、定位丢失、BMS 过期、通信中断、看门狗响应等）含验证方法与失败安全行为；代码锚点由 AST 测试自动核对 | `docs/BRINGUP.md`、`tests/test_bringup_doc.py` |
+| 工程质量 | Python 3.11–3.13 CI、191 项 pytest 测试、分支覆盖率、Ruff、mypy strict、Docker/compose、pre-commit、Dependabot、Issue/PR 模板 | `.github/`、`pyproject.toml`、`Dockerfile` |
 
 **智能体闭环：**
 
@@ -105,6 +112,10 @@
 7. **可审计的 trace 与本地 Mission Control**：完整事件链、`verify-trace` 语义校验、Canvas 战争迷雾仪表盘、暂停/继续/急停、浏览器端到端验证。
 8. **可复现评测**：固定 12 用例消融基准（4 个手工场景 + 8 个随机标准场景）与 70 场景稳健性扫描，原始 JSON/Markdown 结果随仓库提供。
 9. **工程化与文档**：`pyproject.toml`、Makefile、Dockerfile/compose、pre-commit、Dependabot、Issue/PR 模板、GitHub Actions CI（Python 3.11–3.13 + 旧 C 基线构建）、安全/贡献/行为准则及架构、审计、基准、运维、LLM、威胁模型文档。
+10. **阶段 1 只读硬件接口（2026-12-29 追加）**：`RobotAdapter` Protocol 冻结于 `rescuemind/adapters/base.py`；`ReplayRobotAdapter` 支持无 ROS 2 环境回放（时间戳重定基、保留过期/乱序/低置信特征）；`RosHealthAdapter` 在 `try/except ImportError` 下可选导入 ROS 2（打包为 `ros` extra），仅订阅健康、电池与定位话题。核心运行时仍零第三方依赖。
+11. **观测新鲜度进入信念地图（2026-12-29 追加）**：`BeliefMap.update()` 对过期、低置信（默认阈值 `0.6`，未实测占位）、乱序观测拒绝合并并把覆盖区域退回未知（`safe_passable=False`），同时保留已知危险、不回滚位置与 tick。
+12. **对抗仿真证伪（2026-12-29 追加）**：`AdversarialWorld` 包装 `GridWorld` 注入观测延迟（1–3 tick）、丢包、±1 格定位漂移、风险读数过期、BMS 跳变与运动卡死；固定种子跑 70 场景 × 5 故障配置并公开全量数据与 Markdown 报告，**安全监督器不变量未做任何放宽**。
+13. **占位参数与硬件日清单（2026-12-29 追加）**：15 个未经实测数值常量以命名常量 + `# [unverified]` 标注并登记于 `docs/UNVERIFIED.md`，由 `scripts/list_unverified.py` 在 CI 中做双向与数值一致性检查；`docs/BRINGUP.md` 提供硬件当天只读验收清单。
 
 **升级价值：**
 
@@ -113,7 +124,25 @@
 - **更透明**：每一步都有大脑决策、工具请求、安全裁决、工具结果与数值凭证支撑；复盘和 trace 让「为什么这么做」可解释、可审计。
 - **更高效**：在同一安全约束下，效用策略在内部消融基准中完成 12/12（100%），内部贪心基线完成 11/12（91.7%）；平均 tick 从 217.92 降至 164.33（约 −24.6%）。
 - **更可维护**：白名单工具、可替换 Brain、场景 JSON 与模块化文档使扩展和回归测试有清晰边界；CI 与测试让改动可验证。
-- **更诚实**：当前仅网格仿真；基准是内部消融对照而非第三方 SOTA 排名；LLM 的真实供应商质量/成本尚未规模化评测；这些边界在文档中明确披露。
+- **更诚实**：核心运行是网格仿真，硬件侧仅有只读适配器；基准是内部消融对照而非第三方 SOTA 排名；对抗基准主动暴露了启发式策略在延迟、漂移和卡死下的失效模式（而不是只展示满绿结果）；LLM 的真实供应商质量/成本尚未规模化评测。
+
+### 对抗仿真证伪结果（adversarial-v0.1，2026-12-29 实测）
+
+固定种子（基础种子 `20261229`）在 70 个场景（10 training + 40 standard + 20 hard）上跑 **5 种故障配置共 350 局**，外加 **70 局零故障基线**，使用 `HeuristicBrain` 与**未修改**的 `SafetyGovernor`（通过 `PerceivedWorldView` 读取感知位置与观测电量做判定，避免直接读取真值作弊）。
+
+- **总体结果**：350 故障局中 **209 局（59.7%）**出现至少一次「自信地犯错」（大脑提议、安全监督器放行、但按真值衡量是错误结果），去重后共 **12,889 次**犯错调用；零故障基线仅 **1/70 局（1.4%）、1 次**。
+- **任务完成率断崖**：基线 **100%** → 观测延迟 2 tick **0%**、±1 格定位漂移 **0%**、丢包 30% **45.7%**、风险过期+BMS 跳变 **44.3%**、运动卡死+BMS 跳变 **31.4%**。
+
+四类非互斥「自信地犯错」失败模式（一次调用可命中多类，局数/调用数已去重）：
+
+| 失败模式 | 调用次数（涉及局数） | 基线对照 | 根因与说明 |
+|---|---:|---:|---|
+| `zero_progress_belief_divergence`（信念偏离且零进展） | 9,861（116 局） | 0 次 | 全部来自 `navigate_to`：延迟/丢包/漂移使信念位置与真值错位后，`already_there` 分支返回 `ok=True` 但 **0 tick 不推进、不刷新信念位置**，陷入死循环直至耗尽 100 次决策预算 |
+| `physics_rejected_after_approval`（放行后被物理层拒绝） | 1,937（20 局） | 0 次 | 定位漂移使安全门按错误信念位置放行 `charge`/`rescue_victim`/`navigate_to`，物理世界返回 `not_at_base`/`blocked`/`no_victim_here` 等错误 |
+| `stuck_motion_accepted`（运动卡死被当作成功） | 1,087（70 局） | 0 次 | 注入卡死后位置不变但 tick 推进，`navigate_to` 返回 `ok=True`（如 `partial`/`route_changed`）且监督器放行 |
+| `unsafe_move_into_risk`（进入真值高风险格） | 4（4 局，1.1%） | 1 次 / 1 局（1.4%） | 故障下比例 **1.1%，未高于零故障基线（1.4%）** 的背景动态灾害增长水平，报告不将其夸大为故障导致的安全穿透 |
+
+> 完整逐事件数据、tick/决策分布与方法限制（含组合配置标签不可单独归因等）见 [`benchmarks/results/adversarial-v0.1.md`](benchmarks/results/adversarial-v0.1.md) 与 [`benchmarks/results/adversarial-v0.1.json`](benchmarks/results/adversarial-v0.1.json)，汇总说明见 [docs/BENCHMARKS.md](docs/BENCHMARKS.md)。上述失效属于本轮**主动证伪出的待修问题**，未在本轮通过修改 `tools.py` 或 `safety.py` 掩盖。
 
 ### 基准结果（内部消融，同一安全约束）
 
@@ -150,7 +179,9 @@ BeliefMap（只由观测更新） ──► BrainRouter ──► LLMBrain / Heu
 ```text
 rescuemind/                 # 主运行时（Python 3.11+，零第三方运行时依赖）
 ├─ sim/world.py             # 确定性网格仿真：局部视线观测、灾害演化、电量/救援规则
-├─ belief.py                # 仅由观测更新的信念地图
+├─ sim/adversarial.py       # AdversarialWorld 故障注入包装器（真值/感知隔离）+ PerceivedWorldView
+├─ adapters/                # RobotAdapter Protocol、ReplayRobotAdapter、可选只读 RosHealthAdapter
+├─ belief.py                # 仅由观测更新的信念地图（含过期/低置信/乱序拒收）
 ├─ planning.py              # 风险加权 A*、信息增益前沿、检伤效用、脱险规划
 ├─ brains/                  # LLM 工具脑、离线效用脑、贪心基准脑、路由器
 ├─ tools.py                 # 白名单工具契约 + 执行网关
@@ -165,9 +196,10 @@ rescuemind/                 # 主运行时（Python 3.11+，零第三方运行�
 ├─ scenarios/               # 4 个手工场景 JSON
 ├─ cli.py                   # run / resume / verify-trace / scenarios / benchmark / memory / doctor / serve
 └─ scenarios.py             # 场景加载校验 + 程序生成
-tests/                      # pytest 测试：模型/场景、世界、规划、安全、工具、内核、LLM、追踪、CLI、HTTP、E2E 逻辑
-benchmarks/results/         # 可复现基准原始 JSON/Markdown 与结果快照
-docs/                       # 架构、审计、基准、运维、LLM、威胁模型、真机路线、上游调研、路线图
+scripts/                    # robustness_sweep.py、adversarial_sweep.py、list_unverified.py
+tests/                      # 191 项 pytest 测试（含适配器、新鲜度、对抗注入、登记脚本、BRINGUP 锚点校验）
+benchmarks/results/         # 可复现基准与对抗扫描原始 JSON/Markdown（core-v0.2、robustness-v0.2、adversarial-v0.1）
+docs/                       # 架构、审计、基准、运维、LLM、威胁模型、ROBOT_INTEGRATION、BRINGUP、UNVERIFIED 等
 rescue_agent/, rescue_baseline/  # 历史 C99 规则基线（冻结，仅作对照；见 docs/AUDIT.md）
 .github/workflows/ci.yml    # Python + 旧 C 构建 CI
 ```
@@ -193,6 +225,18 @@ python -m rescuemind benchmark --seeds 1 2 3 4 5 6 7 8 --difficulty standard
 python -m rescuemind memory stats
 python -m rescuemind memory checkpoints
 python -m rescuemind resume <MISSION_ID> --trace traces/resumed.jsonl
+
+# 5) 未实测参数登记校验与对抗扫描复现（扫描全量 350+70 局，耗时数分钟）
+python scripts/list_unverified.py
+python scripts/adversarial_sweep.py --out-prefix benchmarks/results/adversarial-v0.1
+```
+
+**可选只读 ROS 2 适配器（需先在系统内安装 ROS 2 发行版）：**
+
+```bash
+# rclpy 由 ROS 2 环境提供；只在 ROS 2 机器上安装额外 Python 依赖
+pip install -e ".[ros]"
+# 未安装 ROS 2 时，直接导入 rescuemind.adapters 与运行全部测试均正常
 ```
 
 **接入真实 LLM（可选，任何 OpenAI 兼容服务）：**
@@ -219,28 +263,32 @@ python -m rescuemind run --scenario night_blackout --trace traces/llm.jsonl
 
 ### 验证快照与质量
 
-项目记录的 2026-12-29 本地验证（详见 [docs/AUDIT.md](docs/AUDIT.md) 与 [docs/BENCHMARKS.md](docs/BENCHMARKS.md)）：
+2026-12-29 最新一轮本地实测（含阶段 1 只读与对抗模块；初版 155 测试/84% 覆盖的审计快照保留在 [docs/AUDIT.md](docs/AUDIT.md)）：
 
 ```text
-python -m pytest -q                    -> 191 passed
-coverage (branch)                      -> 84%
-python -m ruff check rescuemind tests  -> All checks passed
-python -m mypy rescuemind              -> Success: no issues found
-node --check rescuemind/webui/app.js   -> OK
-python -m rescuemind doctor            -> PASS
-旧 C 基线（GCC）                        -> 可编译，fsm/hal/vision 自检通过；selftest 仅救 1 人且电量耗尽（见审计）
+python -m pytest -q                       -> 191 passed（含新增 36 项接口/新鲜度/对抗/登记/清单测试）
+pytest --cov=rescuemind --cov-branch      -> 85%（分支覆盖率，本地实测；adversarial.py 94%）
+python -m ruff check rescuemind tests     -> All checks passed!
+python -m ruff format --check rescuemind tests -> 全部通过
+python -m mypy rescuemind                 -> Success: no issues found in 35 source files
+python scripts/list_unverified.py         -> UNVERIFIED OK: 15 tagged constants match UNVERIFIED.md
+node --check rescuemind/webui/app.js      -> OK（前端未改动）
+python -m rescuemind doctor               -> PASS
+旧 C 基线（冻结未动）                       -> 源码零改动（CI 内由 GCC 构建并跑 fsm/hal/vision 自检）
 ```
 
-v1.2 发布前复核（本机实际运行）：`doctor` 全部通过；`warehouse_fire` + `heuristic` 完成 5/5 救援并返回基地（259 tick、67 决策、0 高危暴露、0 安全否决），trace 共 361 个事件，`verify-trace` 返回 `TRACE OK`。
+本机冒烟复核：`doctor` 全部通过；`training_ground` + `heuristic` 完成任务（救出 3/3、正常 completed），`verify-trace` 返回 `TRACE OK`。
 
-GitHub Actions CI 配置涵盖 Python 3.11–3.13 的 lint / format / mypy / tests / coverage / CLI 冒烟，以及旧 C 基线构建自检；远端 CI 结果以推送后 Actions 页面为准。
+GitHub Actions CI 配置涵盖 Python 3.11–3.13 的 ruff / format / **`list_unverified.py` 占位登记检查** / mypy strict / pytest / coverage / CLI 与 `verify-trace` 冒烟，以及旧 C 基线构建自检；远端 CI 实时结果以 [Actions 页面](https://github.com/ch-lab-hub/rescue-robot-lab-v1.2/actions) 为准。
 
 ### 诚实边界
 
 - **仅仿真与只读接入**：无真机执行驱动、硬件安全回路、现场试验或消防/医疗/工业认证（ROS 2 适配器仅限只读 `health()`/`observe()` 且未经真机联调）；不能用于真实救援现场。
 - **默认不是在线大模型**：不配置 LLM 时运行的是确定性离线效用策略；接入 LLM 后高层计划与工具编排由模型给出，但安全仍由确定性内核强制。
 - **LLM 验证有限**：自动化测试中的 LLM 端到端流程使用本地脚本化协议替身验证工具协议、降级、反思与 trace；未提供真实供应商的大规模质量/成本排行榜，真实模型输出可能包含不准确内容。
-- **基准是内部消融**：`heuristic` 对比的是内部贪心基线，不是第三方 SOTA；70 场景扫描中 2 个场景各出现 1 次安全否决（均已恢复完成），不宣称「完全干净」。
+- **基准是内部消融**：`heuristic` 对比的是内部贪心基线，不是第三方 SOTA；零故障 70 场景扫描中 2 个场景各出现 1 次安全否决（均已恢复完成），不宣称「完全干净」。
+- **对传感器/运动故障尚不鲁棒（对抗实测结论）**：2 tick 观测延迟或 ±1 格定位漂移就会让启发式策略的任务完成率跌到 0%；`navigate_to` 的 `already_there` 分支在信念位置到达时不刷新信念位置，是零进展死循环的主因，**当前尚未修复**（遵循本轮不改工具层约束）。`RosHealthAdapter` 的 TTL、置信度换算系数、QoS 深度等均为未实测占位值。
+- **适配器未接入主循环**：`ReplayRobotAdapter` 与 `RosHealthAdapter` 目前没有接入 `MissionRunner` 做自动任务闭环，只用于接口验证、回放与只读健康观测。
 - **trace 不防篡改**：trace 为自洽 JSONL 记录，没有签名/哈希链；拥有磁盘写权限的人仍可伪造自洽日志。
 - **仪表盘仅本地**：默认绑定 `127.0.0.1` 并校验 Host，没有身份认证；不要直接暴露到公网。
 - **历史资产**：`rescue_agent/` 内的 Darknet 静态库、YOLO 权重与示例图片属于原有第三方资产，授权/分发条件未在本轮重新验证；详见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
@@ -255,7 +303,9 @@ GitHub Actions CI 配置涵盖 Python 3.11–3.13 的 lint / format / mypy / tes
 | [docs/OPERATIONS.md](docs/OPERATIONS.md) | CLI、环境变量、trace/记忆/检查点、仪表盘、Docker、排障 |
 | [docs/LLM_PROVIDERS.md](docs/LLM_PROVIDERS.md) | OpenAI/DeepSeek/Ollama/vLLM 配置、降级、成本与安全 |
 | [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md) | 安全/隐私威胁模型、已实现缓解、真机前必须补齐的控制 |
-| [docs/ROBOT_INTEGRATION.md](docs/ROBOT_INTEGRATION.md) | RobotAdapter 路线、阶段 1 只读接口冻结、硬件安全与不可逆动作审批（附硬件日清单 `docs/BRINGUP.md`，无真机执行驱动） |
+| [docs/ROBOT_INTEGRATION.md](docs/ROBOT_INTEGRATION.md) | RobotAdapter 路线、阶段 1 只读接口冻结细节与边界、硬件安全与不可逆动作审批 |
+| [docs/BRINGUP.md](docs/BRINGUP.md) | 硬件到货当天只读阶段 1 验收清单（B-01～B-08，含验证方法、失败安全行为与代码锚点） |
+| [docs/UNVERIFIED.md](docs/UNVERIFIED.md) | 15 个 `# [unverified]` 未实测数值常量登记表（当前值、来源假设、替换所需实测） |
 | [docs/UPSTREAM.md](docs/UPSTREAM.md) | 热门开源项目调研、借鉴模式、拒绝照搬的做法、竞争位置诚实评估 |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | 下一步优先级 |
 | [CHANGELOG.md](CHANGELOG.md) | 版本变更 |
@@ -278,11 +328,12 @@ GitHub Actions CI 配置涵盖 Python 3.11–3.13 的 lint / format / mypy / tes
 - **Cognitive autonomy**: at every step the brain decides which whitelisted tool to call from the current observation, belief map, remaining budget and tool feedback — not a fixed `if/else` script.
 - **Safety by construction**: every action is re-checked by an independent, deterministic `SafetyGovernor`. No model or heuristic proposal can bypass terrain constraints, risk limits, return-energy reserves, rescue preconditions or operator controls.
 - **Recoverable and auditable**: mission state is persisted in SQLite, a checkpoint is saved after every decision, and every step is written to a strict JSONL trace with a semantic verifier plus a local Mission Control dashboard.
-- **Reproducible evaluation**: deterministic scenarios, fixed seeds and published raw benchmark results.
+- **Reproducible evaluation**: deterministic scenarios, fixed seeds and published raw benchmark, robustness-sweep and adversarial-sweep results;
+- **Stage 1 read-only interfaces and honest boundaries**: frozen `RobotAdapter` protocol with replay and optional read-only ROS 2 health adapters. Observations carry monotonic timestamps, confidence and expiry; expired, low-confidence or out-of-order data is treated as unknown in the belief map, never as safe floor.
 
 **Intended audience**: researchers and engineers working on rescue-robot or emergency-response agents, learners studying LLM-agent safety architecture, university course/graduation projects, and teams that need an auditable agent runtime reference.
 
-**Explicit scope**: this release runs in a **discrete grid simulation**. It is not a real robot system and claims no fire, medical or industrial safety certification. The legacy C99 simulator in `rescue_agent/` and the golden outputs in `rescue_baseline/` are retained as a **historical rule-based baseline**; the supported product runtime is the Python package `rescuemind`. See [docs/AUDIT.md](docs/AUDIT.md) and [docs/ROBOT_INTEGRATION.md](docs/ROBOT_INTEGRATION.md).
+**Explicit scope**: the core runtime still runs in a **discrete grid simulation**, and hardware-facing code covers **Stage 1 read-only access only** (`observe`/`health`). It is not a real-robot control system. `RosHealthAdapter` has not been tested on real ROS 2 hardware, no adapter is wired into `MissionRunner`, and every read-only adapter rejects `execute()`. The legacy C99 simulator in `rescue_agent/` and the golden outputs in `rescue_baseline/` are retained as a **historical rule-based baseline**. See [docs/AUDIT.md](docs/AUDIT.md), [docs/ROBOT_INTEGRATION.md](docs/ROBOT_INTEGRATION.md) and [docs/BRINGUP.md](docs/BRINGUP.md).
 
 ### Core capabilities
 
@@ -296,7 +347,11 @@ GitHub Actions CI 配置涵盖 Python 3.11–3.13 的 lint / format / mypy / tes
 | Observable, auditable, replayable | JSONL trace records brain decisions, tool requests, safety verdicts, tool results, world events, checkpoints and reflections; `verify-trace` checks semantic closure | `rescuemind/tracing.py` |
 | Mission Control dashboard | Local Canvas fog-of-war map, plan, thinking, telemetry, event stream, reflections, history and pause/resume/e-stop; localhost-only with Host validation | `rescuemind/server.py`, `webui/` |
 | Reproducible benchmarks | Fixed-scenario ablation (utility policy vs internal greedy baseline), published raw JSON/Markdown; 70-scenario robustness sweep | `benchmarks/`, `scripts/robustness_sweep.py` |
-| Engineering quality | Python 3.11–3.13 CI, pytest suite, branch coverage, Ruff, mypy, Docker/compose, pre-commit, Dependabot, Issue/PR templates | `.github/`, `pyproject.toml`, `Dockerfile` |
+| Read-only hardware interface (Stage 1 freeze) | `RobotAdapter` Protocol (`observe`/`execute`/`emergency_stop`/`health`); `ReplayRobotAdapter` for JSONL replay; optional `RosHealthAdapter` subscribing to `/diagnostics`, battery and localization with zero control publishers; read-only `execute` always denied | `rescuemind/adapters/` |
+| Observation freshness and conservative belief | `Observation` carries `timestamp/source/confidence/expires_at`; expired, low-confidence or out-of-order updates are rejected, their footprints revert to unknown, known hazards stay and pose is not rewound | `rescuemind/models.py`, `rescuemind/belief.py` |
+| Adversarial falsification and placeholder governance | `AdversarialWorld` injects six sensor/motion fault types with published 70×5 falsification data; 15 `# [unverified]` constants are bidirectionally checked against `docs/UNVERIFIED.md` in CI | `rescuemind/sim/adversarial.py`, `scripts/list_unverified.py` |
+| Hardware-day read-only checklist | Eight checks (independent E-stop, power-loss brake, localization loss, stale BMS, comms loss, watchdog response) with verification steps, safe-failure behavior and AST-verified code anchors | `docs/BRINGUP.md`, `tests/test_bringup_doc.py` |
+| Engineering quality | Python 3.11–3.13 CI, 191 pytest tests, branch coverage, Ruff, mypy strict, Docker/compose, pre-commit, Dependabot, Issue/PR templates | `.github/`, `pyproject.toml`, `Dockerfile` |
 
 **Agent loop:**
 
@@ -356,6 +411,10 @@ v1.0 (commit `e0d60d7`) was a **C99 rule-driven simulator with a Darknet YOLOv3-
 7. **Auditable trace and local Mission Control**: full event chain, `verify-trace` semantic checks, Canvas fog-of-war dashboard, pause/resume/e-stop and browser end-to-end verification.
 8. **Reproducible evaluation**: fixed 12-case ablation (4 handcrafted + 8 random standard scenarios) and a 70-scenario robustness sweep with raw JSON/Markdown artifacts.
 9. **Engineering and documentation**: `pyproject.toml`, Makefile, Dockerfile/compose, pre-commit, Dependabot, Issue/PR templates, GitHub Actions CI (Python 3.11–3.13 + legacy C baseline build), security/contributing/code-of-conduct plus architecture, audit, benchmark, operations, LLM and threat-model docs.
+10. **Stage 1 read-only hardware interfaces (2026-12-29 addition)**: `RobotAdapter` Protocol frozen in `rescuemind/adapters/base.py`; `ReplayRobotAdapter` replays JSONL with clock rebasing while preserving expiry/order/confidence behavior; `RosHealthAdapter` optionally imports ROS 2 under `try/except ImportError` (packaged as the `ros` extra) and subscribes only to health, battery and localization topics. The core runtime keeps zero third-party dependencies.
+11. **Observation freshness in belief updates (2026-12-29 addition)**: `BeliefMap.update()` rejects expired, low-confidence (default threshold `0.6`, an unverified placeholder) and out-of-order observations and reverts their covered cells to unknown (`safe_passable=False`), while retaining known hazards and keeping last trusted pose/tick.
+12. **Adversarial falsification (2026-12-29 addition)**: `AdversarialWorld` wraps `GridWorld` to inject observation delay (1–3 ticks), packet loss, ±1-cell localization drift, stale risk readings, BMS jumps and motion stalls. A fixed-seed 70-scenario × 5-profile sweep is published in full, **without relaxing any `SafetyGovernor` invariant**.
+13. **Placeholder registry and bring-up checklist (2026-12-29 addition)**: 15 unmeasured numeric constants are named, tagged `# [unverified]` and registered in `docs/UNVERIFIED.md`, enforced bidirectionally by `scripts/list_unverified.py` in CI. `docs/BRINGUP.md` defines the hardware-day read-only acceptance checklist.
 
 **Value delivered:**
 
@@ -364,7 +423,25 @@ v1.0 (commit `e0d60d7`) was a **C99 rule-driven simulator with a Darknet YOLOv3-
 - **More transparent**: every step has a decision, tool request, safety verdict, tool result and numeric certificate; traces and reflections make "why did it do this" explainable and auditable.
 - **More efficient**: under the same safety constraints, the utility policy completes 12/12 (100%) vs 11/12 (91.7%) for the internal greedy baseline, with mean ticks reduced from 217.92 to 164.33 (about −24.6%).
 - **More maintainable**: whitelisted tools, pluggable brains, JSON scenarios and modular docs give extension and regression testing clear boundaries; CI and tests make changes verifiable.
-- **More honest**: simulation only; the benchmark is an internal ablation rather than a third-party SOTA ranking; real-provider LLM quality/cost is not yet evaluated at scale. These limits are stated explicitly.
+- **More honest**: the core runtime is grid simulation with read-only-only hardware adapters; benchmarks are internal ablations rather than third-party SOTA rankings; the adversarial sweep deliberately exposes failure modes of the heuristic policy under delay, drift and stalls instead of showing only passing numbers; real-provider LLM quality/cost is not yet evaluated at scale.
+
+### Adversarial falsification results (adversarial-v0.1, measured 2026-12-29)
+
+With fixed seeds (base seed `20261229`) we ran **5 fault profiles × 70 scenarios = 350 faulted episodes** plus a **70-episode zero-fault baseline** on the same scenario pool (10 training + 40 standard + 20 hard), using `HeuristicBrain` and an **unmodified** `SafetyGovernor` fed a `PerceivedWorldView` (belief position and observed battery, never ground truth).
+
+- **Overall**: **209/350 faulted episodes (59.7%)** experienced at least one "confident error" (proposed by the brain, allowed by the safety governor, wrong against ground truth), totaling **12,889** deduplicated offending calls. The zero-fault baseline had **1/70 episodes (1.4%) and 1 call**.
+- **Completion rate collapse**: baseline **100%** → 2-tick observation delay **0%**, ±1-cell localization drift **0%**, 30% packet loss **45.7%**, stale risk + BMS jump **44.3%**, motion stall + BMS jump **31.4%**.
+
+Four non-mutually-exclusive "confident error" failure modes (one call can hit multiple modes; episode/call totals deduplicated):
+
+| Failure mode | Offending calls (episodes) | Baseline | Root cause |
+|---|---:|---:|---|
+| `zero_progress_belief_divergence` | 9,861 (116 episodes) | 0 | Entirely from `navigate_to`: once belief position diverges from ground truth, the `already_there` early-exit returns `ok=True` with **0 tick advance and no belief-position refresh**, looping until the 100-decision budget is exhausted |
+| `physics_rejected_after_approval` | 1,937 (20 episodes) | 0 | Localization drift makes the governor approve `charge`/`rescue_victim`/`navigate_to` from a wrong belief position, which physics rejects (`not_at_base`/`blocked`/`no_victim_here`) |
+| `stuck_motion_accepted` | 1,087 (70 episodes) | 0 | Under motion stalls the physical position never changes while ticks advance, yet `navigate_to` returns `ok=True` (e.g. `partial`/`route_changed`) and is allowed |
+| `unsafe_move_into_risk` | 4 (4 episodes, 1.1%) | 1 call / 1 episode (1.4%) | **1.1% is not higher than the zero-fault baseline (1.4%)** background dynamic-hazard growth rate; the report explicitly avoids claiming a fault-induced safety breach |
+
+> Full event logs, tick/decision distributions and method limitations (including non-isolable tags in combined fault profiles) are in [`benchmarks/results/adversarial-v0.1.md`](benchmarks/results/adversarial-v0.1.md) and [`benchmarks/results/adversarial-v0.1.json`](benchmarks/results/adversarial-v0.1.json); see [docs/BENCHMARKS.md](docs/BENCHMARKS.md) for a summary. These failure modes are **disclosed open findings**; they were not hidden by modifying `tools.py` or `safety.py` in this round.
 
 ### Benchmark results (internal ablation, identical safety constraints)
 
@@ -401,7 +478,9 @@ BeliefMap (observation-only) ──► BrainRouter ──► LLMBrain / Heuristi
 ```text
 rescuemind/                 # supported runtime (Python 3.11+, zero third-party runtime deps)
 ├─ sim/world.py             # deterministic grid world: partial observation, hazard dynamics, battery/rescue rules
-├─ belief.py                # belief map updated only from observations
+├─ sim/adversarial.py       # AdversarialWorld fault-injection wrapper (ground-truth/perception isolation) + PerceivedWorldView
+├─ adapters/                # RobotAdapter Protocol, ReplayRobotAdapter, optional read-only RosHealthAdapter
+├─ belief.py                # observation-only belief map (with expiry/confidence/order rejection)
 ├─ planning.py              # risk-weighted A*, information-gain frontier, triage utility, evacuation planning
 ├─ brains/                  # LLM tool brain, offline utility brain, greedy baseline, router
 ├─ tools.py                 # whitelisted tool contracts + execution gateway
@@ -416,9 +495,10 @@ rescuemind/                 # supported runtime (Python 3.11+, zero third-party 
 ├─ scenarios/               # 4 handcrafted scenario JSON files
 ├─ cli.py                   # run / resume / verify-trace / scenarios / benchmark / memory / doctor / serve
 └─ scenarios.py             # scenario validation and procedural generation
-tests/                      # pytest tests: models/scenarios, world, planning, safety, tools, kernel, LLM, tracing, CLI, HTTP, E2E logic
-benchmarks/results/         # reproducible benchmark artifacts (JSON/Markdown)
-docs/                       # architecture, audit, benchmarks, operations, LLM, threat model, robot integration, upstream, roadmap
+scripts/                    # robustness_sweep.py, adversarial_sweep.py, list_unverified.py
+tests/                      # 191 pytest tests (including adapters, freshness, adversarial faults, registry and BRINGUP anchors)
+benchmarks/results/         # reproducible benchmark and adversarial raw artifacts (core-v0.2, robustness-v0.2, adversarial-v0.1)
+docs/                       # architecture, audit, benchmarks, operations, LLM, threat model, ROBOT_INTEGRATION, BRINGUP, UNVERIFIED, etc.
 rescue_agent/, rescue_baseline/  # frozen legacy C99 baseline for reference only; see docs/AUDIT.md
 .github/workflows/ci.yml    # Python + legacy C baseline CI
 ```
@@ -444,6 +524,18 @@ python -m rescuemind benchmark --seeds 1 2 3 4 5 6 7 8 --difficulty standard
 python -m rescuemind memory stats
 python -m rescuemind memory checkpoints
 python -m rescuemind resume <MISSION_ID> --trace traces/resumed.jsonl
+
+# 5) Unverified-constant registry check and adversarial sweep (full 350+70 episodes take minutes)
+python scripts/list_unverified.py
+python scripts/adversarial_sweep.py --out-prefix benchmarks/results/adversarial-v0.1
+```
+
+**Optional read-only ROS 2 adapter (requires a ROS 2 distribution installed on the machine):**
+
+```bash
+# rclpy comes from the ROS 2 installation; only install the Python extra inside a ROS 2 environment
+pip install -e ".[ros]"
+# Without ROS 2, importing rescuemind.adapters and running all tests still work
 ```
 
 **Connect a real LLM (optional, any OpenAI-compatible endpoint):**
@@ -460,28 +552,32 @@ Without an LLM configuration, the deterministic offline policy runs by default. 
 
 ### Verification and quality
 
-Project-recorded local validation (2026-12-29; see [docs/AUDIT.md](docs/AUDIT.md) and [docs/BENCHMARKS.md](docs/BENCHMARKS.md)):
+Latest local validation on 2026-12-29 (including Stage 1 read-only and adversarial modules; the initial-release 155-test / 84% snapshot remains in [docs/AUDIT.md](docs/AUDIT.md)):
 
 ```text
-python -m pytest -q                    -> 191 passed
-coverage (branch)                      -> 84%
-python -m ruff check rescuemind tests  -> All checks passed
-python -m mypy rescuemind              -> Success: no issues found
-node --check rescuemind/webui/app.js   -> OK
-python -m rescuemind doctor            -> PASS
-legacy C baseline (GCC)                -> builds; fsm/hal/vision self-checks pass; selftest rescues 1 victim then drains battery (see audit)
+python -m pytest -q                       -> 191 passed (36 new interface/freshness/adversarial/registry/checklist tests)
+pytest --cov=rescuemind --cov-branch      -> 85% branch coverage (measured locally; adversarial.py at 94%)
+python -m ruff check rescuemind tests     -> All checks passed!
+python -m ruff format --check rescuemind tests -> all formatted
+python -m mypy rescuemind                 -> Success: no issues found in 35 source files
+python scripts/list_unverified.py         -> UNVERIFIED OK: 15 tagged constants match UNVERIFIED.md
+node --check rescuemind/webui/app.js      -> OK (frontend unchanged)
+python -m rescuemind doctor               -> PASS
+legacy C baseline (untouched)             -> source unchanged (CI builds with GCC and runs fsm/hal/vision self-checks)
 ```
 
-Pre-release check performed locally for v1.2: `doctor` passed all checks; `warehouse_fire` with `heuristic` rescued 5/5 and returned to base (259 ticks, 67 decisions, 0 high-risk exposures, 0 safety denials); the trace contained 361 events and `verify-trace` returned `TRACE OK`.
+Local smoke check: `doctor` passed; `training_ground` with `heuristic` completed with 3/3 rescued (`status=completed`) and `verify-trace` returned `TRACE OK`.
 
-GitHub Actions CI covers Python 3.11–3.13 lint / format / mypy / tests / coverage / CLI smoke tests plus the legacy C baseline build and self-checks. Remote CI results depend on the Actions run after push.
+GitHub Actions CI covers Python 3.11–3.13 ruff / format / **`list_unverified.py` registry check** / mypy strict / pytest / coverage / CLI and `verify-trace` smoke tests plus legacy C baseline builds. Live remote CI status is on the [Actions page](https://github.com/ch-lab-hub/rescue-robot-lab-v1.2/actions).
 
 ### Honest limitations
 
 - **Simulation and read-only access only**: no motion/control driver, hardware safety loop, field trials or fire/medical/industrial certification (the ROS 2 adapter is read-only health/observe and has not been tested on hardware). Do not use it for real rescue operations.
 - **Not an online LLM by default**: without LLM configuration the runtime executes a deterministic offline utility policy. With an LLM, high-level planning and tool orchestration come from the model, while safety remains enforced by the deterministic kernel.
 - **Limited LLM validation**: automated LLM end-to-end tests use a local scripted protocol double to validate tool protocol, degradation, reflection and trace integrity. There is no large-scale real-provider quality/cost leaderboard, and real model text may be inaccurate.
-- **Benchmark is an internal ablation**: `heuristic` is compared with an internal greedy baseline, not third-party SOTA. In the 70-scenario sweep two scenarios each produced one safety denial (both recovered and completed); the result is not claimed to be "completely clean".
+- **Benchmark is an internal ablation**: `heuristic` is compared with an internal greedy baseline, not third-party SOTA. In the zero-fault 70-scenario sweep two scenarios each produced one safety denial (both recovered and completed); the result is not claimed to be "completely clean".
+- **Not robust to sensor/motion faults yet (measured finding)**: 2-tick observation delay or ±1-cell drift drops heuristic task completion to 0%. The `already_there` early-exit in `navigate_to` does not refresh belief position, driving the zero-progress loop; **this is not fixed yet** (tool layer intentionally untouched in this round). `RosHealthAdapter` TTLs, covariance-to-confidence factor and QoS depth are unverified placeholders.
+- **Adapters are not wired into `MissionRunner`**: neither `ReplayRobotAdapter` nor `RosHealthAdapter` runs inside the autonomous `MissionRunner` loop yet; they serve interface validation, replay and read-only health observation.
 - **Trace is not tamper-proof**: traces are self-consistent JSONL without signatures or hash chains; anyone with disk write access could forge a consistent log.
 - **Dashboard is local-only**: binds `127.0.0.1` by default and validates Host, with no authentication. Do not expose it directly to the public internet.
 - **Legacy assets**: Darknet static library, YOLO weights and sample images under `rescue_agent/` are original third-party assets whose licensing/redistribution terms were not re-verified in this round; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
@@ -496,7 +592,9 @@ GitHub Actions CI covers Python 3.11–3.13 lint / format / mypy / tests / cover
 | [docs/OPERATIONS.md](docs/OPERATIONS.md) | CLI, environment variables, trace/memory/checkpoints, dashboard, Docker, troubleshooting |
 | [docs/LLM_PROVIDERS.md](docs/LLM_PROVIDERS.md) | OpenAI/DeepSeek/Ollama/vLLM configuration, degradation, cost and safety |
 | [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md) | Safety/privacy threat model, implemented mitigations, controls required before real hardware |
-| [docs/ROBOT_INTEGRATION.md](docs/ROBOT_INTEGRATION.md) | RobotAdapter roadmap, hardware safety, irreversible-action approval and acceptance checklist (no real robot adapter yet) |
+| [docs/ROBOT_INTEGRATION.md](docs/ROBOT_INTEGRATION.md) | RobotAdapter roadmap, frozen Stage 1 read-only interfaces and boundaries, hardware safety, irreversible-action approval |
+| [docs/BRINGUP.md](docs/BRINGUP.md) | Hardware-day read-only Stage 1 acceptance checklist (B-01–B-08, verification steps, safe-failure behavior, code anchors) |
+| [docs/UNVERIFIED.md](docs/UNVERIFIED.md) | Registry of the 15 `# [unverified]` numeric constants (current value, assumption, measurement needed to replace) |
 | [docs/UPSTREAM.md](docs/UPSTREAM.md) | Upstream projects reviewed, patterns adopted, approaches not copied, honest competitive position |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Next priorities |
 | [CHANGELOG.md](CHANGELOG.md) | Version history |
@@ -508,8 +606,7 @@ When contributing a new tool, scenario or brain, read [CONTRIBUTING.md](CONTRIBU
 
 Code in this repository is licensed under the [MIT License](LICENSE). Upstream open-source projects were reviewed as design references only; no source code was copied. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for legacy third-party assets under `rescue_agent/`.
 
-### Stage 1 read-only adapter freeze (incremental note)
+### Release and version history
 
-- `RobotAdapter` Protocol is frozen in `rescuemind/adapters/base.py`; Stage 1 implements only the read-only path (`observe` / `health`). Read-only adapters always deny `execute` (`readonly_mode`) and never publish control topics; `emergency_stop` only latches a local software flag, never replacing an independent hardware E-stop.
-- `Observation` now carries monotonic `timestamp`, `source`, `confidence` and `expires_at`. `BeliefMap.update()` treats expired, low-confidence or out-of-order observations as unknown (never safe floor), retains known hazards and keeps last trusted pose/tick. `SafetyGovernor` and `kernel.py` are unchanged and remain simulation-only.
-- `ReplayRobotAdapter` replays JSONL without ROS 2; `RosHealthAdapter` optionally imports ROS 2 under `try/except ImportError` (packaged as the optional `ros` extra) and subscribes only to `/diagnostics`, battery and localization topics. Unmeasured constants are tagged `# [unverified]` and listed in [docs/UNVERIFIED.md](docs/UNVERIFIED.md). See [docs/ROBOT_INTEGRATION.md](docs/ROBOT_INTEGRATION.md) section "阶段 1 只读".
+- Current release: [RescueMind v1.2 on GitHub](https://github.com/ch-lab-hub/rescue-robot-lab-v1.2/releases/tag/v1.2) (`main` branch, package version `1.2.0`). Full change history is in [CHANGELOG.md](CHANGELOG.md).
+- Invariants preserved across the 2026-12-29 incremental update: `SafetyGovernor` semantics (`rescuemind/safety.py`), `MissionRunner` main loop (`kernel.py`), the 10-tool allow-list (`tools.py`) and the frozen C baselines (`rescue_agent/`, `rescue_baseline/`) are unchanged.

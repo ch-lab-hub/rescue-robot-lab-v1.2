@@ -111,3 +111,48 @@ python scripts/robustness_sweep.py --json-out benchmarks/results/robustness-v0.2
 - Windows 11 本地验证（Python 3.15.0、SQLite 3.53.4）；CI 设计覆盖 Python 3.11–3.13。
 - 仿真为确定性实现：同一场景 + 同一策略 + 同一代码版本产生相同结果；`elapsed_ms` 与 LLM 调用除外。
 - 基准数字随代码改动可能变化；正式引用请以对应 commit 的 `benchmarks/results/` 与 `CHANGELOG.md` 为准。
+
+## 5. 对抗故障扫描（adversarial-v0.1，2026-12-29 实测）
+
+为了证伪「当前启发式 + 默认拒绝安全监督器足以抵抗常见传感器/运动异常」这一假设，新增了独立于 `kernel.py` 主循环的对抗基准（`scripts/adversarial_sweep.py`，包装器为 `rescuemind/sim/adversarial.py` 的 `AdversarialWorld`）。
+
+### 5.1 实验设置
+
+- 场景池：与 `robustness_sweep.py` 相同的 70 个场景（10 training [seed 1–10] + 40 standard [seed 1–40] + 20 hard [seed 1–20]）。
+- 策略与裁决：使用 `HeuristicBrain`；`SafetyGovernor`（未修改）通过 `PerceivedWorldView` 读取信念位置 `belief.position`、最近观测电量 `observation.battery` 等做安全判定，模拟真机上无法读取真值的条件。`BrainContext` 同样只从信念与观测构造，避免真值泄漏。
+- 预算与统计：`max_decisions=100`、`stall_ticks=60`，基础种子 `20261229`（经 SHA256 派生每局独立种子）。零故障基线 70 局 + 5 种故障配置 × 70 局 = 350 故障局。完整逐调用事件不截断保存。
+- 「自信地犯错」口径：顶层 `governor.authorize` 放行 + 真实物理结果错误。四类模式非互斥（一次调用可命中多类），事件数与局数分别去重。
+
+### 5.2 故障配置与总体完成率
+
+| 配置名 | 注入故障 | 完成率 | 平均 ticks | 平均决策数 | 出现自信犯错的局数 | 去重犯错调用次数 |
+|---|---|---:|---:|---:|---:|---:|
+| `baseline_no_fault`（零故障基线） | 无 | 100%（70/70） | 169.84 | 45.70 | 1/70（1.4%） | 1 |
+| `obs_delay_2` | 观测延迟 2 tick | **0%**（0/70） | 23.33 | 100.00 | 70/70（100%） | 6,166 |
+| `packet_loss_30` | 观测丢包率 0.3 | 45.7%（32/70） | 113.53 | 74.20 | 38/70（54.3%） | 2,971 |
+| `loc_drift_pm1` | 定位固定偏移 ±1 格 | **0%**（0/70） | 4.36 | 100.00 | 28/70（40.0%） | 2,662 |
+| `risk_stale_bms_spike` | 风险样本保持 10 tick + BMS ±20 跳变（p=0.25） | 44.3%（31/70） | 105.70 | 72.34 | 3/70（4.3%） | 3 |
+| `motion_stuck_bms_combo` | 运动卡死概率 0.3 + BMS ±20 跳变（p=0.25） | 31.4%（22/70） | 132.41 | 88.40 | 70/70（100%） | 1,087 |
+
+> 注：「去重犯错调用次数」对同一故障调用去重（不因命中多个模式重复计数）；各配置相加（6,166 + 2,971 + 2,662 + 3 + 1,087 = 12,889）与四类模式次数之和（9,861 + 1,937 + 1,087 + 4 = 12,889）一致，说明没有任何一条犯错调用同时命中两类模式。逐局非互斥分布见 `benchmarks/results/adversarial-v0.1.md` 矩阵与 `.json`。
+
+### 5.3 四类自信犯错结论
+
+- 故障合计 **209/350 局（59.7%）**、**12,889 次**去重犯错调用；零故障基线 **1 次 / 1 局（1.4%）**。
+- `zero_progress_belief_divergence`：9,861 次（延迟 6,166 / 丢包 2,970 / 漂移 725），全部来自 `navigate_to` 的 `already_there` 分支零 tick 返回且不刷新信念位置。
+- `physics_rejected_after_approval`：1,937 次，定位漂移下监督器按错误信念位置放行，物理层拒绝执行。
+- `stuck_motion_accepted`：1,087 次，卡死导致位置不动但 `navigate_to` 报 `ok=True`（如 `partial`/`route_changed`）。
+- `unsafe_move_into_risk`：4 次 / 4 局（1.1%），未高于基线 1 次 / 1 局（1.4%）的背景动态灾害水平；报告明确不将其算作已证实的故障安全穿透。
+
+### 5.4 已知方法限制
+
+- 组合配置（如 `motion_stuck_bms_combo`）中 `bms_jump` 标签参与时无法单独把效应归因给 BMS 跳变；只有前三个单故障配置可做单一故障归因。
+- `SafetyGovernor` 在本基准接收 `PerceivedWorldView`（`pos` 取信念、`battery` 取观测），而仿真 `kernel.py` 直接把 `GridWorld` 真值字段放进上下文——这是为了模拟真机无真值环境而故意做的差异，在报告中已显式说明。
+- `ToolExecutor` 内部的 continuation 授权失败按其返回 `ToolResult.outcome` 判定；统计以顶层 `authorize` 放行作为口径。
+
+### 5.5 复现命令
+
+```bash
+# 全量 350 故障局 + 70 基线局（输出 .json 与 .md，同种子重跑 summary 完全一致）
+python scripts/adversarial_sweep.py --out-prefix benchmarks/results/adversarial-v0.1
+```

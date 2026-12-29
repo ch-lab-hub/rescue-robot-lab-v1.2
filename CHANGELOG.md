@@ -31,7 +31,8 @@
 - 新增对抗仿真 `AdversarialWorld`（延迟、丢包、±1 格漂移、风险过期、BMS 跳变、运动卡死）与 `scripts/adversarial_sweep.py`，产出 `benchmarks/results/adversarial-v0.1.{json,md}`（70 场景 × 5 故障配置 + 基线，如实披露 4 类自信地犯错模式）。
 - 新增 `scripts/list_unverified.py` 与 `docs/UNVERIFIED.md`：15 个未实测占位常量 `# [unverified]` 与登记表双向强校验，接入 CI 与 `make lint`。
 - 新增硬件日只读验收清单 `docs/BRINGUP.md`（8 项，硬件专属项标注「硬件日才能验证」）及代码锚点自动校验测试。
-- 测试规模由 155 增至 **191 项全部通过**；`SafetyGovernor` 不变量、`kernel.py` 主循环、10 工具白名单与冻结 C 基线均未改动。
+- 测试规模由 155 增至 **191 项全部通过**（本地实测分支覆盖率 **85%**，mypy 35 个源文件）；`SafetyGovernor` 不变量、`kernel.py` 主循环、10 工具白名单与冻结 C 基线均未改动。
+- 全项目文字简介同步：`README.md` 中英文正文（定位、能力表、升级说明、对抗结果表、目录、快速开始、验证快照、诚实边界、文档导航）、`pyproject.toml` 描述、`rescuemind/__init__.py` docstring、`docs/ARCHITECTURE.md`、`docs/ROADMAP.md`（含 P0 零进展修复项）、`docs/UPSTREAM.md`、`docs/BENCHMARKS.md`、`docs/AUDIT.md`（标注初始快照口径）以及 GitHub 仓库 About 简介与 `v1.2` Release 说明全部更新为最新状态。
 
 ### Changed
 

@@ -75,7 +75,7 @@ $ build/rescue_agent.exe --report-check build/run-baseline.jsonl
 
 ## 6. 回归门禁
 
-当前仓库的可执行验证（2026-12-29）：
+v1.2 初始发布快照的可执行验证（2026-12-29、阶段 1 只读接口增量之前的历史记录；当前 191 项测试 / 85% 分支覆盖率见根目录 `README.md`）：
 
 ```text
 python -m pytest -q                     -> 155 passed
