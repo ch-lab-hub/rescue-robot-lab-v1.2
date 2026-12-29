@@ -15,6 +15,7 @@ lint:
 	$(PYTHON) -m ruff check rescuemind tests
 	$(PYTHON) -m ruff format --check rescuemind tests
 	node --check rescuemind/webui/app.js
+	$(PYTHON) scripts/list_unverified.py
 
 typecheck:
 	$(PYTHON) -m mypy rescuemind

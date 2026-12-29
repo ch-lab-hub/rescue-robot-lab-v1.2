@@ -44,6 +44,9 @@ jobs:
           python -m ruff format --check rescuemind tests
           node --check rescuemind/webui/app.js
 
+      - name: Unverified placeholder registry
+        run: python scripts/list_unverified.py
+
       - name: Type check
         run: python -m mypy rescuemind
 
